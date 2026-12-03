@@ -123,7 +123,7 @@ fun scheduleSummary(med: Medication, fmt: (Int) -> String): String {
     return when (med.frequency) {
         Frequency.DAILY -> "Every day · $times"
         Frequency.SPECIFIC_DAYS -> {
-            val days = DayOfWeek.entries.filter { med.daysMask and Schedule.dayBit(it) != 0 }
+            val days = DayOfWeek.values().filter { med.daysMask and Schedule.dayBit(it) != 0 }
                 .joinToString(" ") { it.getDisplayName(TextStyle.SHORT, Locale.getDefault()) }
             "$days · $times"
         }

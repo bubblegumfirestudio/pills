@@ -168,7 +168,7 @@ private fun MonthGrid(month: YearMonth, days: List<DaySummary>, today: LocalDate
     val cells: List<LocalDate?> = List(lead) { null } + (1..month.lengthOfMonth()).map { month.atDay(it) }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            DayOfWeek.entries.forEach {
+            DayOfWeek.values().forEach {
                 Text(
                     it.getDisplayName(TextStyle.NARROW, Locale.getDefault()),
                     style = MaterialTheme.typography.labelSmall, color = Day.colors.muted,

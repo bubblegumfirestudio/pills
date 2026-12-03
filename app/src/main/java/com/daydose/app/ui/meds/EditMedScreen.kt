@@ -240,7 +240,7 @@ fun EditMedScreen(medId: Long, onDone: () -> Unit) {
                 }
                 if (frequency == Frequency.SPECIFIC_DAYS) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        DayOfWeek.entries.forEach { d ->
+                        DayOfWeek.values().forEach { d ->
                             val bit = Schedule.dayBit(d)
                             val on = daysMask and bit != 0
                             Box(
