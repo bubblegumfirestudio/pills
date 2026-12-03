@@ -7,15 +7,24 @@ plugins {
 
 android {
     namespace = "com.daydose.app"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.daydose.app"
         minSdk = 26
-        targetSdk = 35
+        targetSdk = 36
         // CI passes the run number so every upload to Play gets a higher versionCode.
         versionCode = (System.getenv("VERSION_CODE") ?: "1").toInt()
         versionName = "0.1." + (System.getenv("VERSION_CODE") ?: "0")
+
+        // AdMob IDs come from CI secrets. Without them, Google's official test IDs are used,
+        // which show "Test Ad" banners and earn nothing.
+        val admobAppId = System.getenv("ADMOB_APP_ID")?.takeIf { it.isNotBlank() }
+            ?: "ca-app-pub-3940256099942544~3347511713"
+        val admobBannerId = System.getenv("ADMOB_BANNER_ID")?.takeIf { it.isNotBlank() }
+            ?: "ca-app-pub-3940256099942544/9214589741"
+        manifestPlaceholders["admobAppId"] = admobAppId
+        buildConfigField("String", "ADMOB_BANNER_ID", "\"$admobBannerId\"")
     }
 
     signingConfigs {
@@ -53,6 +62,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 
@@ -77,5 +87,8 @@ dependencies {
     ksp(libs.androidx.room.compiler)
     implementation(libs.androidx.datastore.preferences)
     debugImplementation(libs.androidx.ui.tooling)
+    implementation(libs.play.services.ads)
+    implementation(libs.ump)
+    implementation(libs.billing)
     testImplementation(libs.junit)
 }
