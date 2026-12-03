@@ -19,14 +19,14 @@ jobs:
       ADMOB_APP_ID: ${{ secrets.ADMOB_APP_ID }}
       ADMOB_BANNER_ID: ${{ secrets.ADMOB_BANNER_ID }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
 
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v5
 
       - name: Unit tests
         run: ./gradlew --no-daemon testDebugUnitTest
@@ -64,13 +64,13 @@ jobs:
           echo "::notice title=Version::versionCode $VERSION_CODE"
 
       - name: Upload AAB
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: daydose-release-aab-${{ github.run_number }}
           path: app/build/outputs/bundle/release/*.aab
 
       - name: Upload debug APK
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: daydose-debug-apk-${{ github.run_number }}
           path: app/build/outputs/apk/debug/*.apk

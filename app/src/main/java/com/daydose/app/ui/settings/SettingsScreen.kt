@@ -77,7 +77,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
 
-const val PRIVACY_URL = "https://github.com/bubblegumfirestudio/pills/blob/main/PRIVACY.md"
+const val PRIVACY_URL = "https://github.com/bubblegumfirestudio/pills/blob/claude/project-thread-szh074/PRIVACY.md"
 
 fun Context.findActivity(): Activity? {
     var c = this
