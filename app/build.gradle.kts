@@ -13,8 +13,21 @@ android {
         applicationId = "com.daydose.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        // CI passes the run number so every upload to Play gets a higher versionCode.
+        versionCode = (System.getenv("VERSION_CODE") ?: "1").toInt()
+        versionName = "0.1." + (System.getenv("VERSION_CODE") ?: "0")
+    }
+
+    signingConfigs {
+        create("release") {
+            val store = System.getenv("SIGNING_STORE_FILE")
+            if (store != null) {
+                storeFile = file(store)
+                storePassword = System.getenv("SIGNING_STORE_PASSWORD")
+                keyAlias = System.getenv("SIGNING_KEY_ALIAS")
+                keyPassword = System.getenv("SIGNING_KEY_PASSWORD")
+            }
+        }
     }
 
     buildTypes {
@@ -23,6 +36,9 @@ android {
             versionNameSuffix = "-debug"
         }
         release {
+            if (System.getenv("SIGNING_STORE_FILE") != null) {
+                signingConfig = signingConfigs.getByName("release")
+            }
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")

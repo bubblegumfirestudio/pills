@@ -12,7 +12,9 @@ A free medication reminder with blood pressure logging for Android.
 ## Build
 
 Kotlin + Jetpack Compose, Room, no server. `./gradlew assembleDebug` builds a debug APK.
-Every push runs `.github/workflows/android.yml`, which tests, builds, and attaches the APK
-to a pre-release on the repository's Releases page for easy phone installs.
+Every push runs `.github/workflows/android.yml`, which runs tests and builds a signed release
+bundle (`.aab`) for Google Play plus a debug APK, both downloadable from the run's Artifacts.
+Signing uses the repository secrets `UPLOAD_KEYSTORE_BASE64`, `UPLOAD_STORE_PASSWORD`,
+`UPLOAD_KEY_ALIAS` and `UPLOAD_KEY_PASSWORD` (an upload key; Play App Signing holds the app key).
 
 Fonts: Manrope and Inter, SIL Open Font License 1.1 (see `FONT_LICENSE_OFL.txt`).

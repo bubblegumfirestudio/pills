@@ -6,9 +6,6 @@ on:
   pull_request:
   workflow_dispatch:
 
-permissions:
-  contents: write
-
 concurrency:
   group: android-${{ github.ref }}
   cancel-in-progress: true
@@ -17,6 +14,8 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      VERSION_CODE: ${{ github.run_number }}
     steps:
       - uses: actions/checkout@v4
 
@@ -33,21 +32,36 @@ jobs:
       - name: Build debug APK
         run: ./gradlew --no-daemon assembleDebug
 
-      - name: Upload APK artifact
+      - name: Decode upload key
+        id: key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.UPLOAD_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/upload.jks"
+            echo "path=$RUNNER_TEMP/upload.jks" >> "$GITHUB_OUTPUT"
+          else
+            echo "No UPLOAD_KEYSTORE_BASE64 secret; the release bundle will be unsigned."
+          fi
+
+      - name: Build release bundle (AAB for Google Play)
+        env:
+          SIGNING_STORE_FILE: ${{ steps.key.outputs.path }}
+          SIGNING_STORE_PASSWORD: ${{ secrets.UPLOAD_STORE_PASSWORD }}
+          SIGNING_KEY_ALIAS: ${{ secrets.UPLOAD_KEY_ALIAS }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.UPLOAD_KEY_PASSWORD }}
+        run: |
+          if [ -z "$SIGNING_STORE_FILE" ]; then unset SIGNING_STORE_FILE; fi
+          ./gradlew --no-daemon bundleRelease
+
+      - name: Upload AAB
         uses: actions/upload-artifact@v4
         with:
-          name: daydose-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
+          name: daydose-release-aab-${{ github.run_number }}
+          path: app/build/outputs/bundle/release/*.aab
 
-      - name: Publish phone-friendly download (pre-release)
-        if: github.event_name == 'push'
-        uses: softprops/action-gh-release@v2
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
         with:
-          tag_name: debug-${{ github.ref_name == 'main' && 'main' || 'dev' }}
-          name: Daydose test build (${{ github.ref_name }})
-          prerelease: true
-          make_latest: false
-          body: |
-            Debug build from commit ${{ github.sha }}.
-            Open this page on your Android phone, tap the .apk file, and allow installs from your browser when asked.
-          files: app/build/outputs/apk/debug/*.apk
+          name: daydose-debug-apk-${{ github.run_number }}
+          path: app/build/outputs/apk/debug/*.apk
