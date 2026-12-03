@@ -1,0 +1,85 @@
+package com.daydose.app.data
+
+import androidx.room.Entity
+import androidx.room.ForeignKey
+import androidx.room.Index
+import androidx.room.PrimaryKey
+
+/** How often a medication is taken. */
+enum class Frequency { DAILY, SPECIFIC_DAYS, EVERY_N_DAYS, AS_NEEDED }
+
+/** What the pill looks like, used for the icon. */
+enum class PillShape { ROUND, OVAL, CAPSULE, LIQUID, INJECTION, DROPS }
+
+enum class DoseStatus { TAKEN, SKIPPED }
+
+@Entity(tableName = "medications")
+data class Medication(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    /** Free text such as "10 mg". */
+    val strength: String = "",
+    /** Free text such as "1 tablet". */
+    val dose: String = "1 tablet",
+    val instructions: String = "",
+    val shape: PillShape = PillShape.ROUND,
+    /** ARGB color of the pill icon. */
+    val color: Long = 0xFF4C7DF0,
+    val frequency: Frequency = Frequency.DAILY,
+    /** Minutes after midnight, comma separated, e.g. "480,1200". */
+    val times: String = "480",
+    /** Bitmask, bit 0 = Monday ... bit 6 = Sunday. Used for SPECIFIC_DAYS. */
+    val daysMask: Int = 0b1111111,
+    /** Used for EVERY_N_DAYS. */
+    val intervalDays: Int = 1,
+    /** Epoch day the schedule starts on. */
+    val startEpochDay: Long,
+    val active: Boolean = true,
+    val trackRefills: Boolean = false,
+    val stock: Int = 0,
+    /** Units consumed by one dose, used for refill math. */
+    val unitsPerDose: Int = 1,
+    /** Warn when this many days of supply are left. */
+    val refillWarnDays: Int = 7,
+    val createdAt: Long = System.currentTimeMillis(),
+) {
+    val timeList: List<Int>
+        get() = times.split(',').mapNotNull { it.trim().toIntOrNull() }.sorted()
+
+    val displayName: String
+        get() = if (strength.isBlank()) name else "$name $strength"
+}
+
+@Entity(
+    tableName = "dose_logs",
+    foreignKeys = [
+        ForeignKey(
+            entity = Medication::class,
+            parentColumns = ["id"],
+            childColumns = ["medicationId"],
+            onDelete = ForeignKey.CASCADE,
+        )
+    ],
+    indices = [
+        Index(value = ["medicationId", "scheduledAt"], unique = true),
+        Index(value = ["scheduledAt"]),
+    ],
+)
+data class DoseLog(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val medicationId: Long,
+    /** Epoch millis of the scheduled dose. For as-needed doses, the time it was taken. */
+    val scheduledAt: Long,
+    val status: DoseStatus,
+    val actionAt: Long = System.currentTimeMillis(),
+)
+
+@Entity(tableName = "bp_readings", indices = [Index(value = ["takenAt"])])
+data class BpReading(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val systolic: Int,
+    val diastolic: Int,
+    val pulse: Int? = null,
+    val takenAt: Long = System.currentTimeMillis(),
+    val note: String = "",
+)

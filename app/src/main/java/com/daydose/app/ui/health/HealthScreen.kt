@@ -1,0 +1,358 @@
+package com.daydose.app.ui.health
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.dp
+import com.daydose.app.container
+import com.daydose.app.data.BpCategory
+import com.daydose.app.data.BpReading
+import com.daydose.app.ui.components.BigButton
+import com.daydose.app.ui.components.DayCard
+import com.daydose.app.ui.theme.Day
+import com.daydose.app.util.formatTime
+import kotlinx.coroutines.launch
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+private val CategoryColors = mapOf(
+    BpCategory.NORMAL to Color(0xFF9BD8CF),
+    BpCategory.ELEVATED to Color(0xFFF2B865),
+    BpCategory.STAGE_1 to Color(0xFFE98A4B),
+    BpCategory.STAGE_2 to Color(0xFFC9532B),
+    BpCategory.CRISIS to Color(0xFF9F1D1D),
+)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun HealthScreen() {
+    val context = LocalContext.current
+    val dao = context.container.db.bpDao()
+    val flow = remember { dao.observeAll() }
+    val readings by flow.collectAsState(initial = emptyList())
+    var adding by remember { mutableStateOf(false) }
+    var range by remember { mutableIntStateOf(7) }
+    var toDelete by remember { mutableStateOf<BpReading?>(null) }
+    val scope = rememberCoroutineScope()
+
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 22.dp, end = 22.dp, top = 20.dp, bottom = 32.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("Blood pressure", style = MaterialTheme.typography.headlineMedium, color = Day.colors.ink)
+                Text("Log readings and spot trends to share with your doctor.", style = MaterialTheme.typography.bodyMedium, color = Day.colors.muted)
+            }
+        }
+        val latest = readings.firstOrNull()
+        item { LatestCard(latest) }
+        if (readings.size >= 2) {
+            item { TrendCard(readings, range) { range = it } }
+        }
+        item {
+            BigButton("Add reading", { adding = true }, leading = { Icon(Icons.Rounded.Add, contentDescription = null) })
+        }
+        if (readings.isNotEmpty()) {
+            item { Text("All readings", style = MaterialTheme.typography.titleMedium, color = Day.colors.ink, modifier = Modifier.padding(top = 8.dp)) }
+            items(readings, key = { it.id }) { r -> ReadingRow(r) { toDelete = r } }
+        }
+    }
+
+    if (adding) {
+        val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(onDismissRequest = { adding = false }, sheetState = sheet, containerColor = Day.colors.card) {
+            AddReadingForm(onSave = { r ->
+                scope.launch {
+                    dao.insert(r)
+                    adding = false
+                }
+            })
+        }
+    }
+
+    toDelete?.let { r ->
+        AlertDialog(
+            onDismissRequest = { toDelete = null },
+            title = { Text("Delete reading?") },
+            text = { Text("${r.systolic}/${r.diastolic} from ${dateTime(context, r.takenAt)}") },
+            confirmButton = {
+                TextButton(onClick = { scope.launch { dao.delete(r); toDelete = null } }) { Text("Delete", color = Day.colors.danger) }
+            },
+            dismissButton = { TextButton(onClick = { toDelete = null }) { Text("Cancel") } },
+        )
+    }
+}
+
+private fun dateTime(context: android.content.Context, millis: Long): String {
+    val date = Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()).toLocalDate()
+    val today = LocalDate.now()
+    val day = when (date) {
+        today -> "Today"
+        today.minusDays(1) -> "Yesterday"
+        else -> date.format(DateTimeFormatter.ofPattern("MMM d", Locale.getDefault()))
+    }
+    return "$day ${formatTime(context, millis)}"
+}
+
+@Composable
+private fun LatestCard(latest: BpReading?) {
+    val context = LocalContext.current
+    DayCard {
+        if (latest == null) {
+            Text("No readings yet", style = MaterialTheme.typography.titleLarge, color = Day.colors.ink)
+            Text(
+                "Sit quietly for 5 minutes, rest your arm at heart level, then take your reading and add it here.",
+                style = MaterialTheme.typography.bodyMedium, color = Day.colors.muted,
+            )
+            return@DayCard
+        }
+        val cat = BpCategory.of(latest.systolic, latest.diastolic)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("Latest · ${dateTime(context, latest.takenAt)}", style = MaterialTheme.typography.labelMedium, color = Day.colors.muted)
+                Text(
+                    buildAnnotatedString {
+                        append("${latest.systolic}")
+                        withStyle(SpanStyle(color = Day.colors.muted)) { append("/") }
+                        append("${latest.diastolic}")
+                    },
+                    style = MaterialTheme.typography.displaySmall, color = Day.colors.ink,
+                )
+                Text(
+                    "mmHg" + (latest.pulse?.let { " · pulse $it" } ?: ""),
+                    style = MaterialTheme.typography.bodySmall, color = Day.colors.muted,
+                )
+            }
+            Box(
+                Modifier.clip(RoundedCornerShape(14.dp)).background(CategoryColors.getValue(cat).copy(alpha = 0.25f)).padding(horizontal = 12.dp, vertical = 6.dp),
+            ) { Text(cat.label, style = MaterialTheme.typography.labelMedium, color = Day.colors.ink) }
+        }
+        val scale = BpCategory.entries.filter { it != BpCategory.CRISIS }
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                scale.forEach { c ->
+                    val on = c == cat || (cat == BpCategory.CRISIS && c == BpCategory.STAGE_2)
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .height(8.dp)
+                            .then(if (on) Modifier.border(2.dp, Day.colors.ink, RoundedCornerShape(4.dp)) else Modifier)
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(CategoryColors.getValue(c)),
+                    )
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                scale.forEach { c -> Text(c.label, style = MaterialTheme.typography.labelSmall, color = Day.colors.muted, modifier = Modifier.weight(1f)) }
+            }
+            Text("Categories follow the 2017 ACC/AHA guideline. This isn't medical advice.", style = MaterialTheme.typography.bodySmall, color = Day.colors.muted)
+            if (cat == BpCategory.CRISIS) {
+                Text(
+                    "A reading this high can be serious. Wait a few minutes and measure again. If it stays this high, or you have chest pain, shortness of breath, or trouble speaking, call emergency services.",
+                    style = MaterialTheme.typography.bodyMedium, color = Day.colors.danger,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TrendCard(readings: List<BpReading>, range: Int, onRange: (Int) -> Unit) {
+    val colors = Day.colors
+    val cutoff = System.currentTimeMillis() - range * 86_400_000L
+    val points = readings.filter { it.takenAt >= cutoff }.sortedBy { it.takenAt }
+    DayCard {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("Trend", style = MaterialTheme.typography.titleMedium, color = colors.ink, modifier = Modifier.weight(1f))
+            listOf(7 to "7D", 30 to "30D", 90 to "90D").forEach { (d, label) ->
+                val on = d == range
+                Box(
+                    Modifier
+                        .padding(start = 6.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (on) colors.hero else Color.Transparent)
+                        .clickable { onRange(d) }
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                ) { Text(label, style = MaterialTheme.typography.labelSmall, color = if (on) Color.White else colors.muted) }
+            }
+        }
+        if (points.size < 2) {
+            Text("Add at least two readings in this period to see a trend.", style = MaterialTheme.typography.bodyMedium, color = colors.muted)
+            return@DayCard
+        }
+        val avgS = points.map { it.systolic }.average().toInt()
+        val avgD = points.map { it.diastolic }.average().toInt()
+        Text("Average $avgS/$avgD · ${points.size} readings", style = MaterialTheme.typography.bodySmall, color = colors.muted)
+        val lo = (points.minOf { it.diastolic } - 10).coerceAtMost(70)
+        val hi = (points.maxOf { it.systolic } + 10).coerceAtLeast(150)
+        val t0 = points.first().takenAt
+        val t1 = points.last().takenAt.coerceAtLeast(t0 + 1)
+        Canvas(Modifier.fillMaxWidth().height(160.dp)) {
+            fun x(t: Long) = (t - t0).toFloat() / (t1 - t0) * size.width
+            fun y(v: Int) = size.height - (v - lo).toFloat() / (hi - lo) * size.height
+            val dash = PathEffect.dashPathEffect(floatArrayOf(10f, 10f))
+            listOf(120, 80).forEach { ref ->
+                drawLine(colors.line, Offset(0f, y(ref)), Offset(size.width, y(ref)), strokeWidth = 2f, pathEffect = dash)
+            }
+            fun series(values: List<Int>, color: Color) {
+                val path = Path()
+                points.forEachIndexed { i, p ->
+                    val px = x(p.takenAt); val py = y(values[i])
+                    if (i == 0) path.moveTo(px, py) else path.lineTo(px, py)
+                }
+                drawPath(path, color, style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+                points.forEachIndexed { i, p ->
+                    drawCircle(Color.White, radius = 4.5.dp.toPx(), center = Offset(x(p.takenAt), y(values[i])))
+                    drawCircle(color, radius = 3.dp.toPx(), center = Offset(x(p.takenAt), y(values[i])))
+                }
+            }
+            series(points.map { it.systolic }, colors.accent)
+            series(points.map { it.diastolic }, colors.diastolic)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Legend("Systolic", colors.accent)
+            Legend("Diastolic", colors.diastolic)
+            Legend("120/80 lines", colors.line)
+        }
+    }
+}
+
+@Composable
+private fun Legend(label: String, color: Color) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Box(Modifier.width(14.dp).height(3.dp).clip(RoundedCornerShape(2.dp)).background(color))
+        Text(label, style = MaterialTheme.typography.labelSmall, color = Day.colors.muted)
+    }
+}
+
+@Composable
+private fun ReadingRow(r: BpReading, onLongPress: () -> Unit) {
+    val context = LocalContext.current
+    val cat = BpCategory.of(r.systolic, r.diastolic)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(Day.colors.card)
+            .clickable(onClick = onLongPress)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(10.dp).clip(RoundedCornerShape(5.dp)).background(CategoryColors.getValue(cat)))
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text("${r.systolic}/${r.diastolic}" + (r.pulse?.let { "  ·  ♥ $it" } ?: ""), style = MaterialTheme.typography.titleSmall, color = Day.colors.ink)
+            Text(
+                dateTime(context, r.takenAt) + if (r.note.isNotBlank()) " · ${r.note}" else "",
+                style = MaterialTheme.typography.bodySmall, color = Day.colors.muted, maxLines = 1,
+            )
+        }
+        Text(cat.label, style = MaterialTheme.typography.labelSmall, color = Day.colors.muted)
+    }
+}
+
+@Composable
+private fun AddReadingForm(onSave: (BpReading) -> Unit) {
+    var sys by remember { mutableStateOf("") }
+    var dia by remember { mutableStateOf("") }
+    var pulse by remember { mutableStateOf("") }
+    var note by remember { mutableStateOf("") }
+    val s = sys.toIntOrNull()
+    val d = dia.toIntOrNull()
+    val valid = s != null && d != null && s in 60..260 && d in 30..180 && s > d
+    Column(Modifier.padding(start = 22.dp, end = 22.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Text("New reading", style = MaterialTheme.typography.headlineSmall, color = Day.colors.ink)
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            NumField("Systolic", sys, { sys = it }, Modifier.weight(1f))
+            NumField("Diastolic", dia, { dia = it }, Modifier.weight(1f))
+            NumField("Pulse", pulse, { pulse = it }, Modifier.weight(1f))
+        }
+        if (s != null && d != null && valid) {
+            Text("Category: ${BpCategory.of(s, d).label}", style = MaterialTheme.typography.labelLarge, color = Day.colors.muted)
+        } else if (sys.isNotEmpty() && dia.isNotEmpty()) {
+            Text("Check the numbers: the top number is usually 90 to 200 and higher than the bottom one.", style = MaterialTheme.typography.bodySmall, color = Day.colors.danger)
+        }
+        OutlinedTextField(
+            value = note, onValueChange = { note = it.take(80) },
+            label = { Text("Note (optional)") }, singleLine = true, shape = RoundedCornerShape(14.dp),
+            modifier = Modifier.fillMaxWidth(),
+            colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Day.colors.accent, unfocusedBorderColor = Day.colors.line),
+        )
+        BigButton("Save reading", {
+            if (valid) onSave(BpReading(systolic = s!!, diastolic = d!!, pulse = pulse.toIntOrNull()?.takeIf { it in 25..250 }, note = note.trim()))
+        }, enabled = valid)
+    }
+}
+
+@Composable
+private fun NumField(label: String, value: String, onChange: (String) -> Unit, modifier: Modifier) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = { onChange(it.filter(Char::isDigit).take(3)) },
+        label = { Text(label) },
+        singleLine = true,
+        shape = RoundedCornerShape(14.dp),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
+        textStyle = MaterialTheme.typography.titleLarge,
+        colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Day.colors.accent, unfocusedBorderColor = Day.colors.line),
+        modifier = modifier,
+    )
+}

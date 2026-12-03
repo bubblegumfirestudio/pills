@@ -1,0 +1,128 @@
+package com.daydose.app.ui.today
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.daydose.app.container
+import com.daydose.app.data.DaySummary
+import com.daydose.app.data.DoseItem
+import com.daydose.app.data.DoseState
+import com.daydose.app.data.Frequency
+import com.daydose.app.data.Medication
+import com.daydose.app.data.Schedule
+import com.daydose.app.reminders.DoseActions
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import java.time.DayOfWeek
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.temporal.TemporalAdjusters
+
+data class TodayState(
+    val loading: Boolean = true,
+    val date: LocalDate = LocalDate.now(),
+    val items: List<DoseItem> = emptyList(),
+    val asNeeded: List<Medication> = emptyList(),
+    val week: List<DaySummary> = emptyList(),
+    val refills: List<Pair<Medication, Int>> = emptyList(),
+    val hasMeds: Boolean = false,
+    val streak: Int = 0,
+    val now: Long = System.currentTimeMillis(),
+) {
+    val taken get() = items.count { it.state == DoseState.TAKEN && it.med.frequency != Frequency.AS_NEEDED }
+    val total get() = items.count { it.med.frequency != Frequency.AS_NEEDED }
+    val next: DoseItem? get() = items.firstOrNull { it.state == DoseState.DUE || it.state == DoseState.OVERDUE || it.state == DoseState.UPCOMING }
+}
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class TodayViewModel(app: Application) : AndroidViewModel(app) {
+    private val c = app.container
+    private val zone: ZoneId get() = ZoneId.systemDefault()
+
+    val selectedDate = MutableStateFlow(LocalDate.now())
+    private val streak = MutableStateFlow(0)
+
+    /** Ticks every 30 s so "due" and "in 25 minutes" stay fresh. */
+    private val clock = flow {
+        while (true) {
+            emit(System.currentTimeMillis())
+            delay(30_000)
+        }
+    }
+
+    private val dayItems = selectedDate.flatMapLatest { date ->
+        c.doses.observeDay(date, zone) { System.currentTimeMillis() }
+    }
+
+    private val weekFlow = selectedDate.flatMapLatest { date ->
+        val monday = date.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+        val (from, _) = Schedule.dayBounds(monday, zone)
+        val (_, to) = Schedule.dayBounds(monday.plusDays(6), zone)
+        combine(c.db.medicationDao().observeActive(), c.db.doseLogDao().observeBetween(from, to)) { meds, logs ->
+            (0..6).map { i ->
+                val d = monday.plusDays(i.toLong())
+                val items = c.doses.buildDay(d, zone, meds, logs, System.currentTimeMillis())
+                    .filter { it.med.frequency != Frequency.AS_NEEDED }
+                DaySummary(d, items.size, items.count { it.state == DoseState.TAKEN }, items.count { it.state == DoseState.SKIPPED })
+            }
+        }
+    }
+
+    val state: StateFlow<TodayState> = combine(
+        selectedDate, dayItems, c.db.medicationDao().observeActive(), weekFlow,
+        combine(clock, streak) { now, s -> now to s },
+    ) { date, items, meds, week, (now, s) ->
+        val refreshed = items.map { it.copy(state = c.doses.stateOf(it.scheduledAt, it.log, now)) }
+        TodayState(
+            loading = false,
+            date = date,
+            items = refreshed,
+            asNeeded = meds.filter { it.frequency == Frequency.AS_NEEDED },
+            week = week,
+            refills = meds.filter { Schedule.needsRefill(it) }.map { it to (Schedule.daysOfSupply(it) ?: 0) },
+            hasMeds = meds.isNotEmpty(),
+            streak = s,
+            now = now,
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TodayState())
+
+    init {
+        viewModelScope.launch {
+            dayItems.collect { refreshStreak() }
+        }
+    }
+
+    private suspend fun refreshStreak() {
+        val today = LocalDate.now()
+        val days = c.doses.summaries(today.minusDays(120), today, zone)
+        var count = 0
+        // Today counts only once everything is taken; it never breaks the streak.
+        val todaySummary = days.lastOrNull()
+        if (todaySummary != null && todaySummary.allTaken) count++
+        for (d in days.dropLast(1).asReversed()) {
+            if (d.scheduled == 0) continue
+            if (d.allTaken) count++ else break
+        }
+        streak.value = count
+    }
+
+    fun select(date: LocalDate) { selectedDate.value = date }
+
+    fun take(item: DoseItem) = act(item.scheduledAt) { c.doses.markTaken(item.med.id, item.scheduledAt) }
+    fun skip(item: DoseItem) = act(item.scheduledAt) { c.doses.markSkipped(item.med.id, item.scheduledAt) }
+    fun undo(item: DoseItem) = act(item.scheduledAt) { c.doses.undo(item.med.id, item.scheduledAt) }
+    fun logAsNeeded(med: Medication) = viewModelScope.launch { c.doses.logAsNeeded(med.id) }
+
+    private fun act(at: Long, block: suspend () -> Unit) = viewModelScope.launch {
+        block()
+        DoseActions.afterChange(getApplication(), at)
+    }
+}

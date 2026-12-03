@@ -1,0 +1,101 @@
+package com.daydose.app.reminders
+
+import android.app.AlarmManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import com.daydose.app.MainActivity
+import com.daydose.app.data.AppDatabase
+import com.daydose.app.data.DoseRepository
+import com.daydose.app.data.Schedule
+import java.time.ZoneId
+
+/**
+ * Keeps exactly one "next dose" alarm armed, plus any snoozes and follow-ups.
+ * Uses setAlarmClock when exact alarms are allowed, because it survives Doze
+ * and battery savers better than any other API.
+ */
+class ReminderScheduler(
+    private val context: Context,
+    private val db: AppDatabase,
+    private val doses: DoseRepository,
+) {
+    companion object {
+        const val SNOOZE_MINUTES = 10
+        const val FOLLOW_UP_MINUTES = 30
+        private const val REQ_NEXT = 1
+        private const val KIND_SNOOZE = 1
+        private const val KIND_FOLLOW_UP = 2
+    }
+
+    private val alarmManager = context.getSystemService(AlarmManager::class.java)
+
+    fun canScheduleExact(): Boolean =
+        Build.VERSION.SDK_INT < 31 || alarmManager.canScheduleExactAlarms()
+
+    suspend fun rescheduleAll() {
+        val zone = ZoneId.systemDefault()
+        val meds = db.medicationDao().getActive()
+        var after = System.currentTimeMillis()
+        var target: Long? = null
+        // Skip over slots the person already answered early.
+        for (i in 0 until 60) {
+            val next = Schedule.nextDose(meds, after, zone) ?: break
+            if (doses.pendingAt(next.first, zone).isNotEmpty()) {
+                target = next.first
+                break
+            }
+            after = next.first
+        }
+        val pi = ReminderReceiver.pending(context, REQ_NEXT, target ?: 0L, followUp = false)
+        val t = target
+        if (t == null) alarmManager.cancel(pi) else setAlarm(t, pi)
+        checkRefills()
+    }
+
+    fun scheduleSnooze(scheduledAt: Long) {
+        val fireAt = System.currentTimeMillis() + SNOOZE_MINUTES * 60_000L
+        setAlarm(fireAt, ReminderReceiver.pending(context, requestCode(scheduledAt, KIND_SNOOZE), scheduledAt, followUp = true))
+    }
+
+    fun scheduleFollowUp(scheduledAt: Long) {
+        val fireAt = scheduledAt + FOLLOW_UP_MINUTES * 60_000L
+        if (fireAt <= System.currentTimeMillis()) return
+        setAlarm(fireAt, ReminderReceiver.pending(context, requestCode(scheduledAt, KIND_FOLLOW_UP), scheduledAt, followUp = true))
+    }
+
+    fun cancelExtras(scheduledAt: Long) {
+        alarmManager.cancel(ReminderReceiver.pending(context, requestCode(scheduledAt, KIND_SNOOZE), scheduledAt, true))
+        alarmManager.cancel(ReminderReceiver.pending(context, requestCode(scheduledAt, KIND_FOLLOW_UP), scheduledAt, true))
+    }
+
+    private fun requestCode(scheduledAt: Long, kind: Int): Int =
+        ((scheduledAt / 60_000L) % 10_000_000L).toInt() * 4 + kind + 8
+
+    private fun setAlarm(at: Long, pi: PendingIntent) {
+        if (canScheduleExact()) {
+            val show = PendingIntent.getActivity(
+                context, 0, Intent(context, MainActivity::class.java),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+            alarmManager.setAlarmClock(AlarmManager.AlarmClockInfo(at, show), pi)
+        } else {
+            alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
+        }
+    }
+
+    private val refillPrefs = context.getSharedPreferences("refill_alerts", Context.MODE_PRIVATE)
+
+    /** Posts at most one low-supply alert per medication per day. */
+    private suspend fun checkRefills() {
+        val today = java.time.LocalDate.now().toEpochDay()
+        for (med in db.medicationDao().getActive()) {
+            if (!Schedule.needsRefill(med)) continue
+            val key = "med_${med.id}"
+            if (refillPrefs.getLong(key, -1) == today) continue
+            Notifications.showRefill(context, med, Schedule.daysOfSupply(med) ?: 0)
+            refillPrefs.edit().putLong(key, today).apply()
+        }
+    }
+}

@@ -1,0 +1,202 @@
+package com.daydose.app.reminders
+
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import android.os.Bundle
+import android.view.WindowManager
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.daydose.app.appScope
+import com.daydose.app.container
+import com.daydose.app.data.Medication
+import com.daydose.app.data.Schedule
+import com.daydose.app.ui.components.PillIcon
+import com.daydose.app.ui.theme.DaydoseTheme
+import com.daydose.app.ui.theme.Inter
+import com.daydose.app.ui.theme.Manrope
+import com.daydose.app.util.formatTime
+import com.daydose.app.util.slotName
+import kotlinx.coroutines.launch
+import java.time.Instant
+import java.time.ZoneId
+
+/** Full-screen dose alarm shown over the lock screen. Never shows ads. */
+class AlarmActivity : ComponentActivity() {
+    companion object {
+        fun intent(context: Context, scheduledAt: Long): Intent =
+            Intent(context, AlarmActivity::class.java)
+                .putExtra(ReminderReceiver.EXTRA_AT, scheduledAt)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_USER_ACTION)
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        if (Build.VERSION.SDK_INT >= 27) {
+            setShowWhenLocked(true)
+            setTurnScreenOn(true)
+        } else {
+            @Suppress("DEPRECATION")
+            window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON)
+        }
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        enableEdgeToEdge()
+        val at = intent.getLongExtra(ReminderReceiver.EXTRA_AT, 0L)
+        setContent {
+            DaydoseTheme(darkTheme = true) {
+                AlarmContent(
+                    at = at,
+                    onTake = { done { DoseActions.takeAll(applicationContext, at) } },
+                    onSnooze = { DoseActions.snooze(applicationContext, at); finish() },
+                    onSkip = { done { DoseActions.skipAll(applicationContext, at) } },
+                    onNothingPending = { finish() },
+                )
+            }
+        }
+    }
+
+    private fun done(block: suspend () -> Unit) {
+        // Run on the app scope so the write finishes even as the activity closes.
+        applicationContext.appScope.launch { block() }
+        finish()
+    }
+}
+
+@Composable
+private fun AlarmContent(at: Long, onTake: () -> Unit, onSnooze: () -> Unit, onSkip: () -> Unit, onNothingPending: () -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var meds by remember { mutableStateOf<List<Medication>?>(null) }
+    LaunchedEffect(at) {
+        val pending = context.container.doses.pendingAt(at, ZoneId.systemDefault())
+        if (pending.isEmpty()) onNothingPending() else meds = pending
+    }
+    val local = Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault()).toLocalTime()
+    val bg = Color(0xFF0B1626)
+    val muted = Color(0xFFB9C4D3)
+    val outline = Color(0xFF34506F)
+    val accent = Color(0xFF0E6F68)
+
+    Column(
+        Modifier.fillMaxSize().background(bg).safeDrawingPadding().padding(horizontal = 24.dp, vertical = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(24.dp),
+    ) {
+        Column(Modifier.fillMaxWidth().padding(top = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(
+                Modifier.size(148.dp).clip(CircleShape).background(Color(0xFF0D1D30)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(Modifier.size(120.dp).clip(CircleShape).background(Color(0xFF0F2539)), contentAlignment = Alignment.Center) {
+                    val first = meds?.firstOrNull()
+                    if (first != null) PillIcon(first.shape, first.color, size = 92.dp, onDark = true)
+                }
+            }
+            Spacer(Modifier.height(20.dp))
+            Text(formatTime(context, at), color = Color.White, fontFamily = Manrope, fontWeight = FontWeight.ExtraBold, fontSize = 56.sp)
+            Text(
+                "Time for your ${slotName(local.hour * 60 + local.minute).lowercase()} meds",
+                color = muted, fontFamily = Inter, fontSize = 17.sp,
+            )
+        }
+
+        Column(
+            Modifier.weight(1f).verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            meds.orEmpty().forEach { med ->
+                Column(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Color(0xFF132338)).padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        PillIcon(med.shape, med.color, size = 44.dp, onDark = true)
+                        Column {
+                            Text(med.displayName, color = Color.White, fontFamily = Manrope, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                            Text(
+                                listOf(med.dose, med.instructions).filter { it.isNotBlank() }.joinToString(" · "),
+                                color = muted, fontFamily = Inter, fontSize = 14.sp,
+                            )
+                        }
+                    }
+                    val days = Schedule.daysOfSupply(med)
+                    if (days != null) {
+                        HorizontalDivider(color = Color(0xFF22344D))
+                        Text("${med.stock} left · about $days days of supply", color = muted, fontFamily = Inter, fontSize = 13.sp)
+                    }
+                }
+            }
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Button(
+                onClick = onTake,
+                modifier = Modifier.fillMaxWidth().height(64.dp),
+                shape = RoundedCornerShape(32.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color.White),
+            ) {
+                Icon(Icons.Rounded.Check, contentDescription = null)
+                Spacer(Modifier.width(10.dp))
+                Text(if ((meds?.size ?: 0) > 1) "Taken (all ${meds?.size})" else "Taken", fontFamily = Manrope, fontWeight = FontWeight.ExtraBold, fontSize = 19.sp)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedButton(
+                    onClick = onSnooze,
+                    modifier = Modifier.weight(1f).height(56.dp).border(1.5.dp, outline, RoundedCornerShape(28.dp)),
+                    shape = RoundedCornerShape(28.dp),
+                    border = null,
+                ) { Text("Snooze ${ReminderScheduler.SNOOZE_MINUTES} min", color = Color.White, fontFamily = Inter, fontWeight = FontWeight.SemiBold, fontSize = 16.sp) }
+                OutlinedButton(
+                    onClick = onSkip,
+                    modifier = Modifier.weight(1f).height(56.dp).border(1.5.dp, outline, RoundedCornerShape(28.dp)),
+                    shape = RoundedCornerShape(28.dp),
+                    border = null,
+                ) { Text("Skip dose", color = Color.White, fontFamily = Inter, fontWeight = FontWeight.SemiBold, fontSize = 16.sp) }
+            }
+            Text(
+                "No ads ever appear on this screen",
+                color = Color(0xFF8FA0B6), fontFamily = Inter, fontSize = 13.sp,
+                modifier = Modifier.align(Alignment.CenterHorizontally),
+            )
+        }
+    }
+}

@@ -1,0 +1,467 @@
+package com.daydose.app.ui.meds
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TimePicker
+import androidx.compose.material3.rememberTimePickerState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import com.daydose.app.container
+import com.daydose.app.data.Frequency
+import com.daydose.app.data.Medication
+import com.daydose.app.data.PillShape
+import com.daydose.app.data.Schedule
+import com.daydose.app.ui.components.BigButton
+import com.daydose.app.ui.components.PillColors
+import com.daydose.app.ui.components.PillIcon
+import com.daydose.app.ui.components.SectionLabel
+import com.daydose.app.ui.theme.Day
+import com.daydose.app.ui.theme.Manrope
+import com.daydose.app.util.formatMinutes
+import com.daydose.app.util.is24h
+import kotlinx.coroutines.launch
+import java.time.DayOfWeek
+import java.time.LocalDate
+import java.time.format.TextStyle
+import java.util.Locale
+
+private val Instructions = listOf("With food", "Empty stomach", "Before bed", "With water")
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun EditMedScreen(medId: Long, onDone: () -> Unit) {
+    val context = LocalContext.current
+    val c = context.container
+    val scope = rememberCoroutineScope()
+
+    var loaded by remember { mutableStateOf(medId == 0L) }
+    var original by remember { mutableStateOf<Medication?>(null) }
+    var name by remember { mutableStateOf("") }
+    var strength by remember { mutableStateOf("") }
+    var dose by remember { mutableStateOf("1 tablet") }
+    var instructions by remember { mutableStateOf("") }
+    var shape by remember { mutableStateOf(PillShape.ROUND) }
+    var color by remember { mutableStateOf(0xFF4C7DF0) }
+    var frequency by remember { mutableStateOf(Frequency.DAILY) }
+    val times = remember { mutableStateListOf(480) }
+    var daysMask by remember { mutableIntStateOf(0b1111111) }
+    var interval by remember { mutableIntStateOf(2) }
+    var trackRefills by remember { mutableStateOf(false) }
+    var stock by remember { mutableStateOf("") }
+    var unitsPerDose by remember { mutableStateOf("1") }
+    var active by remember { mutableStateOf(true) }
+    var editingTime by remember { mutableStateOf<Int?>(null) } // index, or -1 for new
+    var confirmDelete by remember { mutableStateOf(false) }
+    var nameFocused by remember { mutableStateOf(false) }
+
+    LaunchedEffect(medId) {
+        if (medId != 0L) {
+            c.db.medicationDao().get(medId)?.let { m ->
+                original = m
+                name = m.name; strength = m.strength; dose = m.dose; instructions = m.instructions
+                shape = m.shape; color = m.color; frequency = m.frequency
+                times.clear(); times.addAll(m.timeList.ifEmpty { listOf(480) })
+                daysMask = m.daysMask; interval = m.intervalDays.coerceAtLeast(2)
+                trackRefills = m.trackRefills; stock = if (m.trackRefills) m.stock.toString() else ""
+                unitsPerDose = m.unitsPerDose.toString(); active = m.active
+            }
+            loaded = true
+        }
+    }
+
+    val suggestions = remember(name) {
+        if (name.length < 2) emptyList()
+        else CommonMeds.filter { it.startsWith(name, ignoreCase = true) && !it.equals(name, ignoreCase = true) }.take(4)
+    }
+
+    fun save() {
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) return
+        val med = Medication(
+            id = original?.id ?: 0,
+            name = trimmed,
+            strength = strength.trim(),
+            dose = dose.trim(),
+            instructions = instructions.trim(),
+            shape = shape,
+            color = color,
+            frequency = frequency,
+            times = times.distinct().sorted().joinToString(","),
+            daysMask = if (daysMask == 0) 0b1111111 else daysMask,
+            intervalDays = if (frequency == Frequency.EVERY_N_DAYS) interval else 1,
+            startEpochDay = original?.startEpochDay ?: LocalDate.now().toEpochDay(),
+            active = active,
+            trackRefills = trackRefills,
+            stock = stock.toIntOrNull() ?: 0,
+            unitsPerDose = unitsPerDose.toIntOrNull()?.coerceAtLeast(1) ?: 1,
+            refillWarnDays = original?.refillWarnDays ?: 7,
+            createdAt = original?.createdAt ?: System.currentTimeMillis(),
+        )
+        scope.launch {
+            if (med.id == 0L) c.db.medicationDao().insert(med) else c.db.medicationDao().update(med)
+            c.scheduler.rescheduleAll()
+            onDone()
+        }
+    }
+
+    Column(Modifier.fillMaxSize().background(Day.colors.background).imePadding()) {
+        Row(Modifier.padding(start = 6.dp, top = 12.dp, end = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onDone) {
+                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = Day.colors.ink)
+            }
+            Text(
+                if (medId == 0L) "Add a medication" else "Edit medication",
+                style = MaterialTheme.typography.headlineSmall, color = Day.colors.ink, modifier = Modifier.weight(1f),
+            )
+            if (original != null) {
+                TextButton(onClick = { confirmDelete = true }) { Text("Delete", color = Day.colors.danger) }
+            }
+        }
+
+        if (!loaded) return@Column
+
+        Column(
+            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 22.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp),
+        ) {
+            // Name with offline suggestions
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Field("Name", name, { name = it }, capitalization = KeyboardCapitalization.Words, onFocus = { nameFocused = it })
+                if (nameFocused && suggestions.isNotEmpty()) {
+                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Day.colors.card)) {
+                        suggestions.forEach { s ->
+                            Text(
+                                s, style = MaterialTheme.typography.bodyLarge, color = Day.colors.ink,
+                                modifier = Modifier.fillMaxWidth().clickable { name = s }.padding(horizontal = 16.dp, vertical = 12.dp),
+                            )
+                        }
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Field("Strength", strength, { strength = it }, placeholder = "e.g. 10 mg", modifier = Modifier.weight(1f))
+                    Field("Dose", dose, { dose = it }, placeholder = "e.g. 1 tablet", modifier = Modifier.weight(1f))
+                }
+            }
+
+            // Looks like
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                SectionLabel("Looks like")
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    PillShape.entries.forEach { s ->
+                        val selected = s == shape
+                        Box(
+                            Modifier
+                                .size(56.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(Day.colors.card)
+                                .border(2.dp, if (selected) Day.colors.accent else Day.colors.line, RoundedCornerShape(14.dp))
+                                .clickable { shape = s },
+                            contentAlignment = Alignment.Center,
+                        ) { PillIcon(s, color, size = 40.dp) }
+                    }
+                }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    PillColors.forEach { hex ->
+                        val selected = hex == color
+                        Box(
+                            Modifier
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .background(Color(hex))
+                                .border(if (selected) 3.dp else 1.5.dp, if (selected) Day.colors.ink else Day.colors.line, CircleShape)
+                                .clickable { color = hex },
+                        )
+                    }
+                }
+            }
+
+            // How often
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                SectionLabel("How often")
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(
+                        Frequency.DAILY to "Every day",
+                        Frequency.SPECIFIC_DAYS to "Some days",
+                        Frequency.EVERY_N_DAYS to "Every few days",
+                        Frequency.AS_NEEDED to "As needed",
+                    ).forEach { (f, label) -> Chip(label, f == frequency) { frequency = f } }
+                }
+                if (frequency == Frequency.SPECIFIC_DAYS) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        DayOfWeek.entries.forEach { d ->
+                            val bit = Schedule.dayBit(d)
+                            val on = daysMask and bit != 0
+                            Box(
+                                Modifier
+                                    .weight(1f)
+                                    .height(44.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(if (on) Day.colors.accent else Day.colors.card)
+                                    .clickable { daysMask = daysMask xor bit },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    d.getDisplayName(TextStyle.NARROW, Locale.getDefault()),
+                                    color = if (on) Color.White else Day.colors.ink,
+                                    style = MaterialTheme.typography.labelLarge,
+                                )
+                            }
+                        }
+                    }
+                }
+                if (frequency == Frequency.EVERY_N_DAYS) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text("Every", color = Day.colors.ink, style = MaterialTheme.typography.bodyLarge)
+                        Stepper(interval, { interval = it.coerceIn(2, 90) })
+                        Text("days, starting today", color = Day.colors.ink, style = MaterialTheme.typography.bodyLarge)
+                    }
+                }
+                if (frequency != Frequency.AS_NEEDED) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        times.forEachIndexed { i, t ->
+                            Row(
+                                Modifier
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(Day.colors.card)
+                                    .clickable { editingTime = i }
+                                    .padding(start = 14.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column {
+                                    Text("Dose ${i + 1}", style = MaterialTheme.typography.labelSmall, color = Day.colors.muted)
+                                    Text(formatMinutes(context, t), style = MaterialTheme.typography.titleLarge, fontFamily = Manrope, color = Day.colors.ink)
+                                }
+                                if (times.size > 1) {
+                                    IconButton(onClick = { times.removeAt(i) }) {
+                                        Icon(Icons.Rounded.Close, contentDescription = "Remove dose ${i + 1}", tint = Day.colors.muted, modifier = Modifier.size(18.dp))
+                                    }
+                                } else Spacer(Modifier.width(10.dp))
+                            }
+                        }
+                        if (times.size < 8) {
+                            Box(
+                                Modifier
+                                    .height(60.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .border(1.5.dp, Day.colors.line, RoundedCornerShape(14.dp))
+                                    .clickable { editingTime = -1 }
+                                    .padding(horizontal = 16.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Rounded.Add, contentDescription = null, tint = Day.colors.accent)
+                                    Text("Add time", color = Day.colors.accent, style = MaterialTheme.typography.labelLarge)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Instructions
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                SectionLabel("Instructions")
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Instructions.forEach { ins -> Chip(ins, instructions.equals(ins, true)) { instructions = if (instructions.equals(ins, true)) "" else ins } }
+                }
+                Field("Note (optional)", instructions, { instructions = it }, placeholder = "e.g. take with a full glass of water")
+            }
+
+            // Refills
+            Column(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Day.colors.card).padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Track refills", style = MaterialTheme.typography.labelLarge, color = Day.colors.ink)
+                        Text("We'll warn you when about 7 days are left", style = MaterialTheme.typography.bodySmall, color = Day.colors.muted)
+                    }
+                    Switch(
+                        checked = trackRefills, onCheckedChange = { trackRefills = it },
+                        colors = SwitchDefaults.colors(checkedTrackColor = Day.colors.accent),
+                    )
+                }
+                if (trackRefills) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Field("On hand", stock, { stock = it.filter(Char::isDigit).take(5) }, keyboard = KeyboardType.Number, modifier = Modifier.weight(1f))
+                        Field("Used per dose", unitsPerDose, { unitsPerDose = it.filter(Char::isDigit).take(3) }, keyboard = KeyboardType.Number, modifier = Modifier.weight(1f))
+                    }
+                }
+            }
+
+            if (original != null) {
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Day.colors.card).padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Active", style = MaterialTheme.typography.labelLarge, color = Day.colors.ink)
+                        Text("Turn off to pause reminders and keep history", style = MaterialTheme.typography.bodySmall, color = Day.colors.muted)
+                    }
+                    Switch(checked = active, onCheckedChange = { active = it }, colors = SwitchDefaults.colors(checkedTrackColor = Day.colors.accent))
+                }
+            }
+        }
+
+        Box(Modifier.padding(horizontal = 22.dp, vertical = 12.dp).navigationBarsPadding()) {
+            BigButton("Save medication", ::save, enabled = name.isNotBlank())
+        }
+    }
+
+    editingTime?.let { idx ->
+        val initial = if (idx >= 0) times[idx] else (times.lastOrNull()?.plus(240))?.rem(1440) ?: 480
+        TimeDialog(
+            initialMinutes = initial,
+            is24 = is24h(context),
+            onDismiss = { editingTime = null },
+            onConfirm = { m ->
+                if (idx >= 0) times[idx] = m else times.add(m)
+                val sorted = times.distinct().sorted()
+                times.clear(); times.addAll(sorted)
+                editingTime = null
+            },
+        )
+    }
+
+    if (confirmDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text("Delete ${original?.name}?") },
+            text = { Text("This removes the medication and its dose history. To keep the history, pause it instead.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    val m = original ?: return@TextButton
+                    scope.launch {
+                        c.db.medicationDao().delete(m)
+                        c.scheduler.rescheduleAll()
+                        confirmDelete = false
+                        onDone()
+                    }
+                }) { Text("Delete", color = Day.colors.danger) }
+            },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
+        )
+    }
+}
+
+@Composable
+private fun Field(
+    label: String,
+    value: String,
+    onChange: (String) -> Unit,
+    modifier: Modifier = Modifier.fillMaxWidth(),
+    placeholder: String? = null,
+    keyboard: KeyboardType = KeyboardType.Text,
+    capitalization: KeyboardCapitalization = KeyboardCapitalization.Sentences,
+    onFocus: ((Boolean) -> Unit)? = null,
+) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onChange,
+        label = { Text(label) },
+        placeholder = placeholder?.let { { Text(it) } },
+        singleLine = true,
+        shape = RoundedCornerShape(14.dp),
+        keyboardOptions = KeyboardOptions(keyboardType = keyboard, capitalization = capitalization),
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedContainerColor = Day.colors.card,
+            unfocusedContainerColor = Day.colors.card,
+            focusedBorderColor = Day.colors.accent,
+            unfocusedBorderColor = Day.colors.line,
+        ),
+        modifier = modifier.then(
+            if (onFocus != null) Modifier.onFocusChanged { onFocus(it.isFocused) } else Modifier
+        ),
+    )
+}
+
+@Composable
+private fun Chip(label: String, selected: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .height(40.dp)
+            .clip(RoundedCornerShape(20.dp))
+            .background(if (selected) Day.colors.accentSoft else Day.colors.card)
+            .border(if (selected) 2.dp else 1.5.dp, if (selected) Day.colors.accent else Day.colors.line, RoundedCornerShape(20.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp),
+        contentAlignment = Alignment.Center,
+    ) { Text(label, style = MaterialTheme.typography.labelLarge, color = Day.colors.ink) }
+}
+
+@Composable
+private fun Stepper(value: Int, onChange: (Int) -> Unit) {
+    Row(
+        Modifier.clip(RoundedCornerShape(14.dp)).background(Day.colors.card),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        TextButton(onClick = { onChange(value - 1) }) { Text("−", style = MaterialTheme.typography.titleLarge, color = Day.colors.ink) }
+        Text("$value", style = MaterialTheme.typography.titleLarge, color = Day.colors.ink)
+        TextButton(onClick = { onChange(value + 1) }) { Text("+", style = MaterialTheme.typography.titleLarge, color = Day.colors.ink) }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun TimeDialog(initialMinutes: Int, is24: Boolean, onDismiss: () -> Unit, onConfirm: (Int) -> Unit) {
+    val state = rememberTimePickerState(initialHour = initialMinutes / 60, initialMinute = initialMinutes % 60, is24Hour = is24)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = { TextButton(onClick = { onConfirm(state.hour * 60 + state.minute) }) { Text("OK") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        text = { TimePicker(state = state) },
+    )
+}
