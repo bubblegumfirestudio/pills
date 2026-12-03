@@ -46,7 +46,9 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.daydose.app.ads.AdBanner
 import com.daydose.app.ui.health.HealthScreen
+import com.daydose.app.ui.settings.SettingsScreen
 import com.daydose.app.ui.history.HistoryScreen
 import com.daydose.app.ui.meds.EditMedScreen
 import com.daydose.app.ui.meds.MedsScreen
@@ -58,6 +60,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        container.ads.gatherConsent(this)
         setContent {
             DaydoseTheme { AppRoot() }
         }
@@ -73,6 +76,8 @@ private val Tabs = listOf(
     Tab("history", "History", Icons.Rounded.CalendarMonth),
 )
 
+private val AdRoutes = setOf("meds", "health", "history")
+
 @Composable
 private fun AppRoot() {
     val nav = rememberNavController()
@@ -83,7 +88,8 @@ private fun AppRoot() {
     Column(Modifier.fillMaxSize().background(Day.colors.background)) {
         Box(Modifier.weight(1f).statusBarsPadding()) {
             NavHost(nav, startDestination = "today") {
-                composable("today") { TodayScreen(onAddMed = { nav.navigate("edit/0") }) }
+                composable("today") { TodayScreen(onAddMed = { nav.navigate("edit/0") }, onOpenSettings = { nav.navigate("settings") }) }
+                composable("settings") { SettingsScreen(onBack = { nav.popBackStack() }) }
                 composable("meds") { MedsScreen(onEdit = { nav.navigate("edit/$it") }) }
                 composable("health") { HealthScreen() }
                 composable("history") { HistoryScreen() }
@@ -91,6 +97,10 @@ private fun AppRoot() {
                     EditMedScreen(medId = e.arguments?.getLong("id") ?: 0L, onDone = { nav.popBackStack() })
                 }
             }
+        }
+        if (route in AdRoutes) {
+            // Banners only on non-urgent screens. Never on Today, the alarm, or while editing.
+            AdBanner()
         }
         if (showTabs) {
             BottomTabs(route) { tab ->

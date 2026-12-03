@@ -67,6 +67,7 @@ import com.daydose.app.ui.components.BigButton
 import com.daydose.app.ui.components.PillColors
 import com.daydose.app.ui.components.PillIcon
 import com.daydose.app.ui.components.SectionLabel
+import com.daydose.app.ui.settings.AlertStylePicker
 import com.daydose.app.ui.theme.Day
 import com.daydose.app.ui.theme.Manrope
 import com.daydose.app.util.formatMinutes
@@ -102,6 +103,7 @@ fun EditMedScreen(medId: Long, onDone: () -> Unit) {
     var stock by remember { mutableStateOf("") }
     var unitsPerDose by remember { mutableStateOf("1") }
     var active by remember { mutableStateOf(true) }
+    var alertStyle by remember { mutableStateOf(c.settings.current.defaultAlertStyle) }
     var editingTime by remember { mutableStateOf<Int?>(null) } // index, or -1 for new
     var confirmDelete by remember { mutableStateOf(false) }
     var nameFocused by remember { mutableStateOf(false) }
@@ -115,7 +117,7 @@ fun EditMedScreen(medId: Long, onDone: () -> Unit) {
                 times.clear(); times.addAll(m.timeList.ifEmpty { listOf(480) })
                 daysMask = m.daysMask; interval = m.intervalDays.coerceAtLeast(2)
                 trackRefills = m.trackRefills; stock = if (m.trackRefills) m.stock.toString() else ""
-                unitsPerDose = m.unitsPerDose.toString(); active = m.active
+                unitsPerDose = m.unitsPerDose.toString(); active = m.active; alertStyle = m.alertStyle
             }
             loaded = true
         }
@@ -147,6 +149,7 @@ fun EditMedScreen(medId: Long, onDone: () -> Unit) {
             stock = stock.toIntOrNull() ?: 0,
             unitsPerDose = unitsPerDose.toIntOrNull()?.coerceAtLeast(1) ?: 1,
             refillWarnDays = original?.refillWarnDays ?: 7,
+            alertStyle = alertStyle,
             createdAt = original?.createdAt ?: System.currentTimeMillis(),
         )
         scope.launch {
@@ -307,6 +310,13 @@ fun EditMedScreen(medId: Long, onDone: () -> Unit) {
                             }
                         }
                     }
+                }
+            }
+
+            if (frequency != Frequency.AS_NEEDED) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    SectionLabel("How to remind me")
+                    AlertStylePicker(alertStyle) { alertStyle = it }
                 }
             }
 

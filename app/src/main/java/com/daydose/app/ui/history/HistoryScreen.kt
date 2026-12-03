@@ -47,6 +47,7 @@ import com.daydose.app.container
 import com.daydose.app.data.DaySummary
 import com.daydose.app.data.DoseStatus
 import com.daydose.app.data.Schedule
+import com.daydose.app.data.streakOf
 import com.daydose.app.ui.components.DayCard
 import com.daydose.app.ui.theme.Day
 import kotlinx.coroutines.Dispatchers
@@ -82,13 +83,7 @@ fun HistoryScreen() {
         val end = minOf(month.atEndOfMonth(), today)
         monthDays = if (month.atDay(1).isAfter(today)) emptyList() else c.doses.summaries(month.atDay(1), end, zone)
         last30 = c.doses.summaries(today.minusDays(29), today, zone)
-        val past = c.doses.summaries(today.minusDays(180), today, zone)
-        var s = if (past.lastOrNull()?.allTaken == true) 1 else 0
-        for (d in past.dropLast(1).asReversed()) {
-            if (d.scheduled == 0) continue
-            if (d.allTaken) s++ else break
-        }
-        streak = s
+        streak = streakOf(c.doses.summaries(today.minusDays(180), today, zone))
     }
 
     val scheduled30 = last30.sumOf { it.scheduled }

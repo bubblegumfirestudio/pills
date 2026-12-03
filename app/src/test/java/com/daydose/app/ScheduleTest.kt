@@ -4,6 +4,8 @@ import com.daydose.app.data.BpCategory
 import com.daydose.app.data.Frequency
 import com.daydose.app.data.Medication
 import com.daydose.app.data.Schedule
+import com.daydose.app.data.DaySummary
+import com.daydose.app.data.streakOf
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -87,5 +89,24 @@ class ScheduleTest {
         assertEquals(BpCategory.STAGE_1, BpCategory.of(126, 82))
         assertEquals(BpCategory.STAGE_2, BpCategory.of(142, 85))
         assertEquals(BpCategory.CRISIS, BpCategory.of(185, 100))
+    }
+
+    private fun day(offset: Long, scheduled: Int, taken: Int, skipped: Int = 0) =
+        DaySummary(start.plusDays(offset), scheduled, taken, skipped)
+
+    @Test fun streakSkipsDontBreak() {
+        val days = listOf(day(0, 2, 2), day(1, 2, 1, 1), day(2, 2, 2), day(3, 2, 0))
+        // Today (last) is incomplete: it doesn't count but doesn't break.
+        assertEquals(3, streakOf(days))
+    }
+
+    @Test fun streakBrokenByMissedDay() {
+        val days = listOf(day(0, 2, 2), day(1, 2, 1), day(2, 2, 2), day(3, 2, 2))
+        assertEquals(2, streakOf(days))
+    }
+
+    @Test fun streakIgnoresEmptyDays() {
+        val days = listOf(day(0, 1, 1), day(1, 0, 0), day(2, 1, 1))
+        assertEquals(2, streakOf(days))
     }
 }

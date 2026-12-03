@@ -15,6 +15,15 @@ class ReminderReceiver : BroadcastReceiver() {
         const val EXTRA_AT = "scheduled_at"
         const val EXTRA_FOLLOW_UP = "follow_up"
 
+        const val EXTRA_TEST = "test"
+
+        fun pendingTest(context: Context): PendingIntent {
+            val intent = Intent(context, ReminderReceiver::class.java)
+                .setAction("com.daydose.app.TEST")
+                .putExtra(EXTRA_TEST, true)
+            return PendingIntent.getBroadcast(context, 3, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        }
+
         fun pending(context: Context, requestCode: Int, scheduledAt: Long, followUp: Boolean): PendingIntent {
             val intent = Intent(context, ReminderReceiver::class.java)
                 .setAction("com.daydose.app.DOSE_DUE")
@@ -28,6 +37,10 @@ class ReminderReceiver : BroadcastReceiver() {
     }
 
     override fun onReceive(context: Context, intent: Intent) {
+        if (intent.getBooleanExtra(EXTRA_TEST, false)) {
+            Notifications.showTest(context, context.container.settings.current.defaultAlertStyle)
+            return
+        }
         val at = intent.getLongExtra(EXTRA_AT, 0L)
         val followUp = intent.getBooleanExtra(EXTRA_FOLLOW_UP, false)
         val result = goAsync()

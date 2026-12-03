@@ -18,6 +18,8 @@ data class DoseItem(
 /** Per-day adherence summary used by History. */
 data class DaySummary(val date: LocalDate, val scheduled: Int, val taken: Int, val skipped: Int) {
     val allTaken get() = scheduled > 0 && taken >= scheduled
+    /** Every dose was answered. Skipping on purpose doesn't break a streak. */
+    val allAnswered get() = scheduled > 0 && taken + skipped >= scheduled
     val missed get() = scheduled > 0 && taken == 0
 }
 
@@ -68,10 +70,13 @@ class DoseRepository(private val db: AppDatabase) {
         else -> DoseState.OVERDUE
     }
 
-    suspend fun markTaken(medId: Long, scheduledAt: Long) {
+    suspend fun markTaken(medId: Long, scheduledAt: Long, actionAt: Long = System.currentTimeMillis()) {
         val previous = logs.find(medId, scheduledAt)
-        if (previous?.status == DoseStatus.TAKEN) return
-        logs.upsert(DoseLog(id = previous?.id ?: 0, medicationId = medId, scheduledAt = scheduledAt, status = DoseStatus.TAKEN))
+        if (previous?.status == DoseStatus.TAKEN) {
+            if (previous.actionAt != actionAt) logs.upsert(previous.copy(actionAt = actionAt))
+            return
+        }
+        logs.upsert(DoseLog(id = previous?.id ?: 0, medicationId = medId, scheduledAt = scheduledAt, status = DoseStatus.TAKEN, actionAt = actionAt))
         val med = meds.get(medId) ?: return
         meds.adjustStock(medId, -med.unitsPerDose)
     }
@@ -131,4 +136,20 @@ class DoseRepository(private val db: AppDatabase) {
         }
         return out
     }
+}
+
+/**
+ * Consecutive days, ending today, with every dose answered (taken or deliberately skipped).
+ * Today only adds to the streak once it's complete and never breaks it. Days with nothing
+ * scheduled are passed over. Fixing a forgotten log on a past day restores the streak,
+ * because it's always recomputed from the log.
+ */
+fun streakOf(days: List<DaySummary>): Int {
+    if (days.isEmpty()) return 0
+    var count = if (days.last().allAnswered) 1 else 0
+    for (d in days.dropLast(1).asReversed()) {
+        if (d.scheduled == 0) continue
+        if (d.allAnswered) count++ else break
+    }
+    return count
 }

@@ -7,6 +7,8 @@ class Converters {
     @TypeConverter fun stringToFrequency(v: String): Frequency = Frequency.valueOf(v)
     @TypeConverter fun shapeToString(v: PillShape): String = v.name
     @TypeConverter fun stringToShape(v: String): PillShape = PillShape.valueOf(v)
+    @TypeConverter fun alertToString(v: AlertStyle): String = v.name
+    @TypeConverter fun stringToAlert(v: String): AlertStyle = runCatching { AlertStyle.valueOf(v) }.getOrDefault(AlertStyle.FULL_SCREEN)
     @TypeConverter fun statusToString(v: DoseStatus): String = v.name
     @TypeConverter fun stringToStatus(v: String): DoseStatus = DoseStatus.valueOf(v)
 }

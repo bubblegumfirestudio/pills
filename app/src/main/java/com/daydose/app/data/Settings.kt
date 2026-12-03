@@ -1,0 +1,75 @@
+package com.daydose.app.data
+
+import android.content.Context
+import android.net.Uri
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+/** How a dose reminder gets your attention. */
+enum class AlertStyle(val label: String, val description: String) {
+    FULL_SCREEN("Alarm", "Full-screen alarm with sound, even on the lock screen"),
+    NOTIFICATION("Notification", "Pop-up notification with sound"),
+    SILENT("Silent", "Quiet notification, no sound or pop-up"),
+}
+
+data class AppSettings(
+    val defaultAlertStyle: AlertStyle = AlertStyle.FULL_SCREEN,
+    val snoozeMinutes: Int = 10,
+    val followUpEnabled: Boolean = true,
+    val followUpMinutes: Int = 30,
+    val ringUntilAnswered: Boolean = true,
+    val ringInDnd: Boolean = true,
+    /** null means the phone's default alarm sound. */
+    val soundUri: String? = null,
+    val soundName: String = "Default alarm",
+    val adsRemoved: Boolean = false,
+    val reminderCheckSeen: Boolean = false,
+)
+
+/** Small synchronous settings store. SharedPreferences is enough for a handful of values. */
+class SettingsStore(context: Context) {
+    private val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+    private val _state = MutableStateFlow(load())
+    val state: StateFlow<AppSettings> = _state.asStateFlow()
+    val current: AppSettings get() = _state.value
+
+    /** Bumped whenever the sound changes, because a notification channel's sound is fixed once created. */
+    val channelVersion: Int get() = prefs.getInt("channel_version", 1)
+
+    private fun load() = AppSettings(
+        defaultAlertStyle = runCatching { AlertStyle.valueOf(prefs.getString("alert_style", null) ?: "") }.getOrDefault(AlertStyle.FULL_SCREEN),
+        snoozeMinutes = prefs.getInt("snooze", 10),
+        followUpEnabled = prefs.getBoolean("follow_up", true),
+        followUpMinutes = prefs.getInt("follow_up_minutes", 30),
+        ringUntilAnswered = prefs.getBoolean("ring_until_answered", true),
+        ringInDnd = prefs.getBoolean("ring_in_dnd", true),
+        soundUri = prefs.getString("sound_uri", null),
+        soundName = prefs.getString("sound_name", null) ?: "Default alarm",
+        adsRemoved = prefs.getBoolean("ads_removed", false),
+        reminderCheckSeen = prefs.getBoolean("reminder_check_seen", false),
+    )
+
+    fun update(transform: (AppSettings) -> AppSettings) {
+        val old = _state.value
+        val new = transform(old)
+        prefs.edit()
+            .putString("alert_style", new.defaultAlertStyle.name)
+            .putInt("snooze", new.snoozeMinutes)
+            .putBoolean("follow_up", new.followUpEnabled)
+            .putInt("follow_up_minutes", new.followUpMinutes)
+            .putBoolean("ring_until_answered", new.ringUntilAnswered)
+            .putBoolean("ring_in_dnd", new.ringInDnd)
+            .putString("sound_uri", new.soundUri)
+            .putString("sound_name", new.soundName)
+            .putBoolean("ads_removed", new.adsRemoved)
+            .putBoolean("reminder_check_seen", new.reminderCheckSeen)
+            .apply {
+                if (old.soundUri != new.soundUri) putInt("channel_version", channelVersion + 1)
+            }
+            .apply()
+        _state.value = new
+    }
+
+    fun soundUriOrNull(): Uri? = current.soundUri?.let(Uri::parse)
+}

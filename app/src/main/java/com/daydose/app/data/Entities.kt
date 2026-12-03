@@ -1,5 +1,6 @@
 package com.daydose.app.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
@@ -41,6 +42,8 @@ data class Medication(
     val unitsPerDose: Int = 1,
     /** Warn when this many days of supply are left. */
     val refillWarnDays: Int = 7,
+    @ColumnInfo(defaultValue = "FULL_SCREEN")
+    val alertStyle: AlertStyle = AlertStyle.FULL_SCREEN,
     val createdAt: Long = System.currentTimeMillis(),
 ) {
     val timeList: List<Int>

@@ -10,6 +10,7 @@ import com.daydose.app.data.DoseState
 import com.daydose.app.data.Frequency
 import com.daydose.app.data.Medication
 import com.daydose.app.data.Schedule
+import com.daydose.app.data.streakOf
 import com.daydose.app.reminders.DoseActions
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
@@ -102,21 +103,27 @@ class TodayViewModel(app: Application) : AndroidViewModel(app) {
 
     private suspend fun refreshStreak() {
         val today = LocalDate.now()
-        val days = c.doses.summaries(today.minusDays(120), today, zone)
-        var count = 0
-        // Today counts only once everything is taken; it never breaks the streak.
-        val todaySummary = days.lastOrNull()
-        if (todaySummary != null && todaySummary.allTaken) count++
-        for (d in days.dropLast(1).asReversed()) {
-            if (d.scheduled == 0) continue
-            if (d.allTaken) count++ else break
-        }
-        streak.value = count
+        streak.value = streakOf(c.doses.summaries(today.minusDays(180), today, zone))
     }
 
     fun select(date: LocalDate) { selectedDate.value = date }
 
-    fun take(item: DoseItem) = act(item.scheduledAt) { c.doses.markTaken(item.med.id, item.scheduledAt) }
+    fun take(item: DoseItem) = act(item.scheduledAt) {
+        // Logging a past day assumes it was taken on time; the time can be changed after.
+        val isPastDay = Schedule.localDate(item.scheduledAt, zone).isBefore(LocalDate.now())
+        c.doses.markTaken(item.med.id, item.scheduledAt, if (isPastDay) item.scheduledAt else System.currentTimeMillis())
+    }
+
+    /** Records the dose as taken at [minutesOfDay] on the dose's own day. */
+    fun takeAt(item: DoseItem, minutesOfDay: Int) = act(item.scheduledAt) {
+        val date = Schedule.localDate(item.scheduledAt, zone)
+        var at = Schedule.toMillis(date, minutesOfDay, zone)
+        // A late-night dose taken after midnight belongs to the next calendar day.
+        if (at < item.scheduledAt - 12 * 3_600_000L) at += 24 * 3_600_000L
+        c.doses.markTaken(item.med.id, item.scheduledAt, at.coerceAtMost(System.currentTimeMillis()))
+    }
+
+    fun shiftWeek(weeks: Long) { selectedDate.value = selectedDate.value.plusWeeks(weeks) }
     fun skip(item: DoseItem) = act(item.scheduledAt) { c.doses.markSkipped(item.med.id, item.scheduledAt) }
     fun undo(item: DoseItem) = act(item.scheduledAt) { c.doses.undo(item.med.id, item.scheduledAt) }
     fun logAsNeeded(med: Medication) = viewModelScope.launch { c.doses.logAsNeeded(med.id) }

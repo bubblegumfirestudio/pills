@@ -13,6 +13,18 @@ class ReminderActionReceiver : BroadcastReceiver() {
         const val ACTION_TAKE = "com.daydose.app.TAKE"
         const val ACTION_SKIP = "com.daydose.app.SKIP"
         const val ACTION_SNOOZE = "com.daydose.app.SNOOZE"
+        const val ACTION_DISMISS = "com.daydose.app.DISMISS"
+        private const val EXTRA_NOTIFICATION_ID = "notification_id"
+
+        fun pendingDismiss(context: Context, notificationId: Int): PendingIntent {
+            val intent = Intent(context, ReminderActionReceiver::class.java)
+                .setAction(ACTION_DISMISS)
+                .putExtra(EXTRA_NOTIFICATION_ID, notificationId)
+            return PendingIntent.getBroadcast(
+                context, notificationId, intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+        }
 
         fun pending(context: Context, action: String, scheduledAt: Long): PendingIntent {
             val intent = Intent(context, ReminderActionReceiver::class.java)
@@ -29,6 +41,10 @@ class ReminderActionReceiver : BroadcastReceiver() {
     }
 
     override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action == ACTION_DISMISS) {
+            Notifications.cancel(context, intent.getIntExtra(EXTRA_NOTIFICATION_ID, 0))
+            return
+        }
         val at = intent.getLongExtra(ReminderReceiver.EXTRA_AT, 0L)
         if (at <= 0) return
         val result = goAsync()

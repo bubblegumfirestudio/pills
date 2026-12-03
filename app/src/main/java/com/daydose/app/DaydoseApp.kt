@@ -20,6 +20,7 @@ class DaydoseApp : Application() {
         container = AppContainer(this)
         Notifications.createChannels(this)
         appScope.launch { container.scheduler.rescheduleAll() }
+        container.billing.start()
     }
 }
 

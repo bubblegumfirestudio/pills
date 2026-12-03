@@ -70,3 +70,16 @@ interface BpDao {
     @Delete
     suspend fun delete(r: BpReading)
 }
+
+@Dao
+interface BackupDao {
+    @Query("SELECT * FROM medications") suspend fun allMedications(): List<Medication>
+    @Query("SELECT * FROM dose_logs") suspend fun allDoses(): List<DoseLog>
+    @Query("SELECT * FROM bp_readings") suspend fun allReadings(): List<BpReading>
+    @Query("DELETE FROM medications") suspend fun clearMedications()
+    @Query("DELETE FROM dose_logs") suspend fun clearDoses()
+    @Query("DELETE FROM bp_readings") suspend fun clearReadings()
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun insertMedications(list: List<Medication>)
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun insertDoses(list: List<DoseLog>)
+    @Insert suspend fun insertReadings(list: List<BpReading>)
+}

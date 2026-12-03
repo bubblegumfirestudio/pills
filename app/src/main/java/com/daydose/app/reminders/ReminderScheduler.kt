@@ -20,10 +20,9 @@ class ReminderScheduler(
     private val context: Context,
     private val db: AppDatabase,
     private val doses: DoseRepository,
+    private val settings: com.daydose.app.data.SettingsStore,
 ) {
     companion object {
-        const val SNOOZE_MINUTES = 10
-        const val FOLLOW_UP_MINUTES = 30
         private const val REQ_NEXT = 1
         private const val KIND_SNOOZE = 1
         private const val KIND_FOLLOW_UP = 2
@@ -55,12 +54,13 @@ class ReminderScheduler(
     }
 
     fun scheduleSnooze(scheduledAt: Long) {
-        val fireAt = System.currentTimeMillis() + SNOOZE_MINUTES * 60_000L
+        val fireAt = System.currentTimeMillis() + settings.current.snoozeMinutes * 60_000L
         setAlarm(fireAt, ReminderReceiver.pending(context, requestCode(scheduledAt, KIND_SNOOZE), scheduledAt, followUp = true))
     }
 
     fun scheduleFollowUp(scheduledAt: Long) {
-        val fireAt = scheduledAt + FOLLOW_UP_MINUTES * 60_000L
+        if (!settings.current.followUpEnabled) return
+        val fireAt = scheduledAt + settings.current.followUpMinutes * 60_000L
         if (fireAt <= System.currentTimeMillis()) return
         setAlarm(fireAt, ReminderReceiver.pending(context, requestCode(scheduledAt, KIND_FOLLOW_UP), scheduledAt, followUp = true))
     }
@@ -72,6 +72,11 @@ class ReminderScheduler(
 
     private fun requestCode(scheduledAt: Long, kind: Int): Int =
         ((scheduledAt / 60_000L) % 10_000_000L).toInt() * 4 + kind + 8
+
+    /** Fires a test reminder in [seconds] seconds through the real alarm path. */
+    fun scheduleTest(seconds: Int) {
+        setAlarm(System.currentTimeMillis() + seconds * 1000L, ReminderReceiver.pendingTest(context))
+    }
 
     private fun setAlarm(at: Long, pi: PendingIntent) {
         if (canScheduleExact()) {

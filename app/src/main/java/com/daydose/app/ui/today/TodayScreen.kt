@@ -33,6 +33,17 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Undo
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.TimePicker
+import androidx.compose.material3.rememberTimePickerState
+import androidx.compose.ui.text.style.TextAlign
+import com.daydose.app.reminders.ReminderHealth
+import com.daydose.app.util.is24h
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -84,7 +95,7 @@ import java.time.format.TextStyle
 import java.util.Locale
 
 @Composable
-fun TodayScreen(onAddMed: () -> Unit, vm: TodayViewModel = viewModel()) {
+fun TodayScreen(onAddMed: () -> Unit, onOpenSettings: () -> Unit, vm: TodayViewModel = viewModel()) {
     val state by vm.state.collectAsStateWithLifecycle()
     var sheetFor by remember { mutableStateOf<DoseItem?>(null) }
     val today = LocalDate.now()
@@ -95,13 +106,13 @@ fun TodayScreen(onAddMed: () -> Unit, vm: TodayViewModel = viewModel()) {
             contentPadding = PaddingValues(start = 22.dp, end = 22.dp, top = 20.dp, bottom = 120.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            item { Header(state.date) }
-            item { PermissionBanners() }
+            item { Header(state.date, onOpenSettings) }
+            item { PermissionBanners(onOpenSettings) }
             if (!state.loading && !state.hasMeds) {
                 item { EmptyState(onAddMed) }
             } else {
                 item { HeroCard(state, isToday = state.date == today) }
-                item { WeekStrip(state, onSelect = vm::select) }
+                item { WeekStrip(state, onSelect = vm::select, onShift = vm::shiftWeek) }
                 state.refills.forEach { (med, days) ->
                     item(key = "refill_${med.id}") {
                         Banner(
@@ -152,50 +163,65 @@ fun TodayScreen(onAddMed: () -> Unit, vm: TodayViewModel = viewModel()) {
             onTake = { vm.take(item); sheetFor = null },
             onSkip = { vm.skip(item); sheetFor = null },
             onUndo = { vm.undo(item); sheetFor = null },
+            onTakeAt = { minutes -> vm.takeAt(item, minutes); sheetFor = null },
         )
     }
 }
 
 @Composable
-private fun Header(date: LocalDate) {
+private fun Header(date: LocalDate, onOpenSettings: () -> Unit) {
     val now = LocalTime.now()
     val fmt = remember { DateTimeFormatter.ofPattern("EEEE, MMMM d", Locale.getDefault()) }
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(date.format(fmt), style = MaterialTheme.typography.labelLarge, color = Day.colors.muted, fontWeight = FontWeight.Medium)
         Text(
             if (date == LocalDate.now()) greeting(now.hour * 60 + now.minute) else "Doses for this day",
             style = MaterialTheme.typography.headlineMedium, color = Day.colors.ink,
         )
     }
+    IconButton(onClick = onOpenSettings, modifier = Modifier.clip(CircleShape).background(Day.colors.accentSoft)) {
+        Icon(Icons.Rounded.Settings, contentDescription = "Settings", tint = Day.colors.accent)
+    }
+    }
 }
 
 @Composable
-private fun PermissionBanners() {
+private fun PermissionBanners(onOpenSettings: () -> Unit) {
     val context = LocalContext.current
     var notifOk by remember { mutableStateOf(Notifications.canPost(context)) }
-    var exactOk by remember { mutableStateOf(context.container.scheduler.canScheduleExact()) }
+    var problems by remember { mutableStateOf(ReminderHealth.check(context).count { !it.ok && it.critical }) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         notifOk = Notifications.canPost(context)
-        exactOk = context.container.scheduler.canScheduleExact()
+        problems = ReminderHealth.check(context).count { !it.ok && it.critical }
     }
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { notifOk = it }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        notifOk = it
+        problems = ReminderHealth.check(context).count { !it.ok && it.critical }
+    }
+    val seen = context.container.settings.state.collectAsStateWithLifecycle().value.reminderCheckSeen
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (!notifOk && Build.VERSION.SDK_INT >= 33) {
+        if (!notifOk && Build.VERSION.SDK_INT >= 33 &&
+            context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
             Banner(
                 text = "Turn on notifications so Daydose can remind you to take your meds.",
                 actionLabel = "Turn on",
                 onAction = { launcher.launch(Manifest.permission.POST_NOTIFICATIONS) },
             )
-        }
-        if (!exactOk && Build.VERSION.SDK_INT >= 31) {
+        } else if (problems > 0) {
             Banner(
-                text = "Allow alarms & reminders so doses alert you at the exact minute.",
-                actionLabel = "Allow",
-                onAction = {
-                    val intent = Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:${context.packageName}"))
-                    runCatching { context.startActivity(intent) }
-                },
+                text = if (problems == 1) "1 setting could stop your reminders from arriving." else "$problems settings could stop your reminders from arriving.",
+                actionLabel = "Fix",
+                onAction = onOpenSettings,
+            )
+        } else if (!seen) {
+            Banner(
+                text = "Run the 1-minute reminder check so alarms work reliably on your phone.",
+                actionLabel = "Check",
+                onAction = onOpenSettings,
+                warn = false,
             )
         }
     }
@@ -244,15 +270,35 @@ private fun HeroCard(state: TodayState, isToday: Boolean) {
 }
 
 @Composable
-private fun WeekStrip(state: TodayState, onSelect: (LocalDate) -> Unit) {
+private fun WeekStrip(state: TodayState, onSelect: (LocalDate) -> Unit, onShift: (Long) -> Unit) {
     val colors = Day.colors
     val today = LocalDate.now()
+    val monday = state.week.firstOrNull()?.date
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onClick = { onShift(-1) }) {
+            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, contentDescription = "Previous week", tint = colors.muted)
+        }
+        val label = when {
+            monday == null -> ""
+            !today.isBefore(monday) && today.isBefore(monday.plusDays(7)) -> "This week"
+            else -> "Week of " + monday.format(DateTimeFormatter.ofPattern("MMM d", Locale.getDefault()))
+        }
+        Text(label, style = MaterialTheme.typography.labelMedium, color = colors.muted, modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
+        if (state.date != today) {
+            TextButton(onClick = { onSelect(today) }) { Text("Today", color = colors.accent) }
+        }
+        IconButton(onClick = { onShift(1) }) {
+            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = "Next week", tint = colors.muted)
+        }
+    }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         state.week.forEach { day ->
             val selected = day.date == state.date
             val dot = when {
                 day.date.isAfter(today) || day.scheduled == 0 -> Color.Transparent
                 day.allTaken -> colors.accent
+                day.allAnswered -> colors.accentBright
                 day.date == today -> Color(0xFFF59E0B)
                 day.taken == 0 -> colors.danger
                 else -> Color(0xFFF59E0B)
@@ -280,6 +326,7 @@ private fun WeekStrip(state: TodayState, onSelect: (LocalDate) -> Unit) {
                 Box(Modifier.size(6.dp).clip(CircleShape).background(dot))
             }
         }
+    }
     }
 }
 
@@ -397,8 +444,12 @@ private fun EmptyState(onAddMed: () -> Unit) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun DoseSheet(item: DoseItem, onDismiss: () -> Unit, onTake: () -> Unit, onSkip: () -> Unit, onUndo: () -> Unit) {
+private fun DoseSheet(item: DoseItem, onDismiss: () -> Unit, onTake: () -> Unit, onSkip: () -> Unit, onUndo: () -> Unit, onTakeAt: (Int) -> Unit) {
     val context = LocalContext.current
+    var pickTime by remember { mutableStateOf(false) }
+    val doseDate = Instant.ofEpochMilli(item.scheduledAt).atZone(ZoneId.systemDefault()).toLocalDate()
+    val isFutureDay = doseDate.isAfter(LocalDate.now())
+    val isPastDay = doseDate.isBefore(LocalDate.now())
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Day.colors.card) {
         Column(Modifier.padding(start = 22.dp, end = 22.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -420,14 +471,28 @@ private fun DoseSheet(item: DoseItem, onDismiss: () -> Unit, onTake: () -> Unit,
                         if (item.state == DoseState.TAKEN) "Taken at ${formatTime(context, item.log?.actionAt ?: item.scheduledAt)}" else "Skipped",
                         style = MaterialTheme.typography.labelLarge, color = Day.colors.muted,
                     )
+                    if (item.state == DoseState.TAKEN) {
+                        OutlinedButton(onClick = { pickTime = true }, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(26.dp)) {
+                            Icon(Icons.Rounded.Schedule, contentDescription = null, tint = Day.colors.ink)
+                            Spacer(Modifier.width(8.dp))
+                            Text("Change the time I took it", color = Day.colors.ink)
+                        }
+                    }
                     OutlinedButton(onClick = onUndo, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(26.dp)) {
                         Icon(Icons.Rounded.Undo, contentDescription = null, tint = Day.colors.ink)
                         Spacer(Modifier.width(8.dp))
                         Text("Undo", color = Day.colors.ink)
                     }
                 }
-                else -> {
-                    BigButton("Mark as taken", onTake, leading = { Icon(Icons.Rounded.Check, contentDescription = null) })
+                else -> if (isFutureDay) {
+                    Text("You can log this dose on the day.", style = MaterialTheme.typography.bodyMedium, color = Day.colors.muted)
+                } else {
+                    BigButton(if (isPastDay) "Mark as taken on time" else "Mark as taken now", onTake, leading = { Icon(Icons.Rounded.Check, contentDescription = null) })
+                    OutlinedButton(onClick = { pickTime = true }, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(26.dp)) {
+                        Icon(Icons.Rounded.Schedule, contentDescription = null, tint = Day.colors.ink)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Taken at a different time", color = Day.colors.ink)
+                    }
                     OutlinedButton(onClick = onSkip, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(26.dp)) {
                         Icon(Icons.Rounded.Close, contentDescription = null, tint = Day.colors.ink)
                         Spacer(Modifier.width(8.dp))
@@ -440,4 +505,26 @@ private fun DoseSheet(item: DoseItem, onDismiss: () -> Unit, onTake: () -> Unit,
             }
         }
     }
+    if (pickTime) {
+        val initial = Instant.ofEpochMilli(item.log?.actionAt ?: item.scheduledAt).atZone(ZoneId.systemDefault()).toLocalTime()
+        TakenTimeDialog(
+            initialMinutes = initial.hour * 60 + initial.minute,
+            is24 = is24h(context),
+            onDismiss = { pickTime = false },
+            onConfirm = { m -> pickTime = false; onTakeAt(m) },
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun TakenTimeDialog(initialMinutes: Int, is24: Boolean, onDismiss: () -> Unit, onConfirm: (Int) -> Unit) {
+    val state = rememberTimePickerState(initialHour = initialMinutes / 60, initialMinute = initialMinutes % 60, is24Hour = is24)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("When did you take it?") },
+        confirmButton = { TextButton(onClick = { onConfirm(state.hour * 60 + state.minute) }) { Text("Save") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        text = { TimePicker(state = state) },
+    )
 }

@@ -69,6 +69,11 @@ class AlarmActivity : ComponentActivity() {
             Intent(context, AlarmActivity::class.java)
                 .putExtra(ReminderReceiver.EXTRA_AT, scheduledAt)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_USER_ACTION)
+
+        fun testIntent(context: Context): Intent =
+            Intent(context, AlarmActivity::class.java)
+                .putExtra(ReminderReceiver.EXTRA_TEST, true)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_USER_ACTION)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -82,11 +87,22 @@ class AlarmActivity : ComponentActivity() {
         }
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         enableEdgeToEdge()
-        val at = intent.getLongExtra(ReminderReceiver.EXTRA_AT, 0L)
+        val test = intent.getBooleanExtra(ReminderReceiver.EXTRA_TEST, false)
+        val at = if (test) System.currentTimeMillis() else intent.getLongExtra(ReminderReceiver.EXTRA_AT, 0L)
+        if (test) {
+            val dismiss = { Notifications.cancel(applicationContext, 42); finish() }
+            setContent {
+                DaydoseTheme(darkTheme = true) {
+                    AlarmContent(at = at, test = true, onTake = dismiss, onSnooze = dismiss, onSkip = dismiss, onNothingPending = dismiss)
+                }
+            }
+            return
+        }
         setContent {
             DaydoseTheme(darkTheme = true) {
                 AlarmContent(
                     at = at,
+                    test = false,
                     onTake = { done { DoseActions.takeAll(applicationContext, at) } },
                     onSnooze = { DoseActions.snooze(applicationContext, at); finish() },
                     onSkip = { done { DoseActions.skipAll(applicationContext, at) } },
@@ -104,10 +120,14 @@ class AlarmActivity : ComponentActivity() {
 }
 
 @Composable
-private fun AlarmContent(at: Long, onTake: () -> Unit, onSnooze: () -> Unit, onSkip: () -> Unit, onNothingPending: () -> Unit) {
+private fun AlarmContent(at: Long, test: Boolean, onTake: () -> Unit, onSnooze: () -> Unit, onSkip: () -> Unit, onNothingPending: () -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     var meds by remember { mutableStateOf<List<Medication>?>(null) }
     LaunchedEffect(at) {
+        if (test) {
+            meds = listOf(Medication(name = "Test reminder", dose = "Nothing to take, this is just a test", startEpochDay = 0))
+            return@LaunchedEffect
+        }
         val pending = context.container.doses.pendingAt(at, ZoneId.systemDefault())
         if (pending.isEmpty()) onNothingPending() else meds = pending
     }
@@ -184,7 +204,7 @@ private fun AlarmContent(at: Long, onTake: () -> Unit, onSnooze: () -> Unit, onS
                     modifier = Modifier.weight(1f).height(56.dp).border(1.5.dp, outline, RoundedCornerShape(28.dp)),
                     shape = RoundedCornerShape(28.dp),
                     border = null,
-                ) { Text("Snooze ${ReminderScheduler.SNOOZE_MINUTES} min", color = Color.White, fontFamily = Inter, fontWeight = FontWeight.SemiBold, fontSize = 16.sp) }
+                ) { Text("Snooze ${context.container.settings.current.snoozeMinutes} min", color = Color.White, fontFamily = Inter, fontWeight = FontWeight.SemiBold, fontSize = 16.sp) }
                 OutlinedButton(
                     onClick = onSkip,
                     modifier = Modifier.weight(1f).height(56.dp).border(1.5.dp, outline, RoundedCornerShape(28.dp)),

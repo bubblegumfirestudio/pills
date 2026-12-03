@@ -16,6 +16,8 @@ jobs:
     timeout-minutes: 30
     env:
       VERSION_CODE: ${{ github.run_number }}
+      ADMOB_APP_ID: ${{ secrets.ADMOB_APP_ID }}
+      ADMOB_BANNER_ID: ${{ secrets.ADMOB_BANNER_ID }}
     steps:
       - uses: actions/checkout@v4
 
@@ -40,8 +42,14 @@ jobs:
           if [ -n "$KEYSTORE_BASE64" ]; then
             echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/upload.jks"
             echo "path=$RUNNER_TEMP/upload.jks" >> "$GITHUB_OUTPUT"
+            echo "::notice title=Signing::Release bundle will be signed with the upload key"
           else
-            echo "No UPLOAD_KEYSTORE_BASE64 secret; the release bundle will be unsigned."
+            echo "::warning title=Signing::No UPLOAD_KEYSTORE_BASE64 secret, so the release bundle is unsigned and Play will reject it"
+          fi
+          if [ -n "$ADMOB_APP_ID" ]; then
+            echo "::notice title=Ads::Using real AdMob IDs"
+          else
+            echo "::notice title=Ads::No AdMob secrets, using Google test ad IDs"
           fi
 
       - name: Build release bundle (AAB for Google Play)
@@ -53,6 +61,7 @@ jobs:
         run: |
           if [ -z "$SIGNING_STORE_FILE" ]; then unset SIGNING_STORE_FILE; fi
           ./gradlew --no-daemon bundleRelease
+          echo "::notice title=Version::versionCode $VERSION_CODE"
 
       - name: Upload AAB
         uses: actions/upload-artifact@v4
