@@ -6,6 +6,9 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 concurrency:
   group: android-${{ github.ref }}
   cancel-in-progress: true
@@ -62,6 +65,18 @@ jobs:
           if [ -z "$SIGNING_STORE_FILE" ]; then unset SIGNING_STORE_FILE; fi
           ./gradlew --no-daemon bundleRelease
           echo "::notice title=Version::versionCode $VERSION_CODE"
+
+      - name: Attach signed bundle to a pre-release (easy download for Play Console)
+        if: github.event_name == 'push' && steps.key.outputs.path != ''
+        run: |
+          cp app/build/outputs/bundle/release/app-release.aab "daydose-$VERSION_CODE.aab"
+          gh release create "build-$VERSION_CODE" "daydose-$VERSION_CODE.aab" \
+            --target "$GITHUB_SHA" --prerelease --latest=false \
+            --title "Daydose build $VERSION_CODE" \
+            --notes "Signed bundle for Google Play. Upload daydose-$VERSION_CODE.aab in Play Console > Test and release > Internal testing."
+          echo "::notice title=Release::Signed bundle attached to release build-$VERSION_CODE"
+        env:
+          GH_TOKEN: ${{ github.token }}
 
       - name: Upload AAB
         uses: actions/upload-artifact@v5
