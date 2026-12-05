@@ -9,6 +9,7 @@ Daydose is a medication reminder and blood pressure log for Android. This policy
 Everything you enter in Daydose (medications, schedules, doses you log, blood pressure readings, notes, appointments, the doctors and pharmacies you save, and any photos you add) is stored only on your device. Daydose has no account and no server. We, the developers, never receive, see, sell or share this information.
 
 - **Photos:** If you add a photo of a pill or a bottle, Daydose opens your phone's own camera app or photo picker. Daydose doesn't ask for camera or photo library permission and only receives the single photo you choose. A smaller copy is kept in Daydose's private storage on your phone and is never uploaded.
+- **Label scanning:** When you scan a prescription label, the text is read on your phone by Google ML Kit text recognition, which is built into the app and works offline. The photo and the text are not sent to us, to Google, or to anyone else.
 - **Calling and directions:** When you tap Call or Directions, Daydose hands the phone number or address to your phone's dialer or maps app. Daydose doesn't place calls itself and doesn't use your location.
 
 - **Backups you make:** If you use "Save backup", Daydose writes a file to the place you choose (for example Google Drive or your email). The file includes your photos, appointments and saved contacts. That copy is controlled by you and the service you save it to.

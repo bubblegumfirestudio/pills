@@ -169,6 +169,8 @@ fun EditMedScreen(medId: Long, onDone: () -> Unit) {
             boxPhoto = boxPhoto,
             pharmacyId = pharmacyId,
             doctorId = doctorId,
+            rxNumber = original?.rxNumber.orEmpty(),
+            labelDirections = original?.labelDirections.orEmpty(),
         )
         scope.launch {
             // Photos that were replaced or removed are deleted once the change is saved.
@@ -218,6 +220,19 @@ fun EditMedScreen(medId: Long, onDone: () -> Unit) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Field("Strength", strength, { strength = it }, placeholder = "e.g. 10 mg", modifier = Modifier.weight(1f))
                     Field("Dose", dose, { dose = it }, placeholder = "e.g. 1 tablet", modifier = Modifier.weight(1f))
+                }
+            }
+
+            original?.labelDirections?.takeIf { it.isNotBlank() }?.let { label ->
+                Column(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Day.colors.card).padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    SectionLabel("DIRECTIONS ON THE LABEL")
+                    Text("\u201C$label\u201D", style = MaterialTheme.typography.bodyLarge, color = Day.colors.ink)
+                    original?.rxNumber?.takeIf { it.isNotBlank() }?.let {
+                        Text("Rx $it", style = MaterialTheme.typography.bodySmall, color = Day.colors.muted)
+                    }
                 }
             }
 
@@ -469,7 +484,7 @@ fun EditMedScreen(medId: Long, onDone: () -> Unit) {
 }
 
 @Composable
-private fun Field(
+internal fun Field(
     label: String,
     value: String,
     onChange: (String) -> Unit,
@@ -500,7 +515,7 @@ private fun Field(
 }
 
 @Composable
-private fun Chip(label: String, selected: Boolean, onClick: () -> Unit) {
+internal fun Chip(label: String, selected: Boolean, onClick: () -> Unit) {
     Box(
         Modifier
             .height(40.dp)
@@ -514,7 +529,7 @@ private fun Chip(label: String, selected: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun Stepper(value: Int, onChange: (Int) -> Unit) {
+internal fun Stepper(value: Int, onChange: (Int) -> Unit) {
     Row(
         Modifier.clip(RoundedCornerShape(14.dp)).background(Day.colors.card),
         verticalAlignment = Alignment.CenterVertically,
@@ -527,7 +542,7 @@ private fun Stepper(value: Int, onChange: (Int) -> Unit) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun TimeDialog(initialMinutes: Int, is24: Boolean, onDismiss: () -> Unit, onConfirm: (Int) -> Unit) {
+internal fun TimeDialog(initialMinutes: Int, is24: Boolean, onDismiss: () -> Unit, onConfirm: (Int) -> Unit) {
     val state = rememberTimePickerState(initialHour = initialMinutes / 60, initialMinute = initialMinutes % 60, is24Hour = is24)
     AlertDialog(
         onDismissRequest = onDismiss,

@@ -53,6 +53,10 @@ data class Medication(
     val pharmacyId: Long? = null,
     /** Contact id of the prescribing doctor. */
     val doctorId: Long? = null,
+    /** Prescription number from the pharmacy label, used to spot a refill of the same medicine. */
+    val rxNumber: String = "",
+    /** The directions exactly as printed on the label, kept so they can be compared later. */
+    val labelDirections: String = "",
 ) {
     val timeList: List<Int>
         get() = times.split(',').mapNotNull { it.trim().toIntOrNull() }.sorted()

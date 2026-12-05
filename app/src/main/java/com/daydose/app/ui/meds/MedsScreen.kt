@@ -17,6 +17,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.DocumentScanner
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -48,7 +50,7 @@ import java.time.format.TextStyle
 import java.util.Locale
 
 @Composable
-fun MedsScreen(onEdit: (Long) -> Unit, onOpenCare: () -> Unit) {
+fun MedsScreen(onEdit: (Long) -> Unit, onScan: () -> Unit, onOpenCare: () -> Unit) {
     val context = LocalContext.current
     val flow = remember { context.container.db.medicationDao().observeAll() }
     val meds by flow.collectAsState(initial = null)
@@ -66,7 +68,7 @@ fun MedsScreen(onEdit: (Long) -> Unit, onOpenCare: () -> Unit) {
                 TipCard(
                     "meds",
                     "Your medicine list",
-                    "Tap a medicine to change its time, add a photo, or pause it. Tap the + button at the bottom to add a new one.",
+                    "Tap a medicine to change its time, add a photo, or pause it. Tap the + button to scan a new prescription label, or type one in.",
                 )
             }
             item { CareEntry(onOpenCare) }
@@ -74,15 +76,21 @@ fun MedsScreen(onEdit: (Long) -> Unit, onOpenCare: () -> Unit) {
             if (list != null && list.isEmpty()) {
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text("No medications yet. Add one and Daydose will start reminding you.", color = Day.colors.muted, style = MaterialTheme.typography.bodyLarge)
-                        BigButton("Add a medication", { onEdit(0) })
+                        Text(
+                            "No medications yet. Scan each prescription bottle, one at a time, and Daydose will start reminding you.",
+                            color = Day.colors.muted, style = MaterialTheme.typography.bodyLarge,
+                        )
+                        BigButton("Scan prescription label", onScan, leading = { Icon(Icons.Rounded.DocumentScanner, contentDescription = null) })
+                        TextButton(onClick = { onEdit(0) }, modifier = Modifier.fillMaxWidth()) {
+                            Text("Type it in instead", color = Day.colors.accent, style = MaterialTheme.typography.titleSmall)
+                        }
                     }
                 }
             }
             items(list.orEmpty(), key = { it.id }) { med -> MedRow(med) { onEdit(med.id) } }
         }
         Surface(
-            onClick = { onEdit(0) },
+            onClick = onScan,
             shape = RoundedCornerShape(20.dp),
             color = Day.colors.accent,
             shadowElevation = 8.dp,

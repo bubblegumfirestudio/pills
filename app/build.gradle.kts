@@ -90,5 +90,6 @@ dependencies {
     implementation(libs.play.services.ads)
     implementation(libs.ump)
     implementation(libs.billing)
+    implementation(libs.mlkit.text)
     testImplementation(libs.junit)
 }

@@ -495,7 +495,7 @@ private fun EmptyState(onAddMed: () -> Unit) {
             style = MaterialTheme.typography.bodyMedium, color = Day.colors.muted,
         )
         Spacer(Modifier.height(4.dp))
-        BigButton("Add a medication", onAddMed)
+        BigButton("Scan a prescription label", onAddMed)
     }
 }
 
@@ -608,7 +608,7 @@ private fun AddMenuSheet(onDismiss: () -> Unit, onAddMed: () -> Unit, onAddAppoi
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Day.colors.card) {
         Column(Modifier.padding(start = 22.dp, end = 22.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("What would you like to add?", style = MaterialTheme.typography.titleLarge, color = Day.colors.ink)
-            AddOption(Icons.Rounded.Medication, "A medication", "Get reminded when it's time to take it", onAddMed)
+            AddOption(Icons.Rounded.Medication, "A medication", "Scan the pharmacy label, or type it in", onAddMed)
             AddOption(Icons.Rounded.Event, "A doctor's appointment", "Shows on your day, with reminders", onAddAppointment)
             AddOption(Icons.Rounded.MedicalServices, "A doctor or pharmacy", "Save their phone number and address", onOpenCare)
         }

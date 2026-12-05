@@ -62,6 +62,7 @@ import com.daydose.app.ui.settings.SettingsScreen
 import com.daydose.app.ui.history.HistoryScreen
 import com.daydose.app.ui.meds.EditMedScreen
 import com.daydose.app.ui.meds.MedsScreen
+import com.daydose.app.ui.scan.ScanScreen
 import com.daydose.app.ui.theme.DaydoseTheme
 import com.daydose.app.ui.theme.Day
 import com.daydose.app.ui.today.TodayScreen
@@ -130,7 +131,7 @@ private fun AppRoot(onboardingDone: Boolean, easyMode: Boolean) {
                 composable("tour") { WelcomeScreen(onFinish = { nav.popBackStack() }) }
                 composable("today") {
                     TodayScreen(
-                        onAddMed = { nav.navigate("edit/0") },
+                        onAddMed = { nav.navigate("scan") },
                         onOpenSettings = { nav.navigate("settings") },
                         onAddAppointment = { day -> nav.navigate("appointment/0/$day") },
                         onOpenAppointment = { id -> nav.navigate("appointment/$id/0") },
@@ -139,7 +140,15 @@ private fun AppRoot(onboardingDone: Boolean, easyMode: Boolean) {
                     )
                 }
                 composable("settings") { SettingsScreen(onBack = { nav.popBackStack() }, onOpenTour = { nav.navigate("tour") }) }
-                composable("meds") { MedsScreen(onEdit = { nav.navigate("edit/$it") }, onOpenCare = { nav.navigate("care") }) }
+                composable("meds") {
+                    MedsScreen(onEdit = { nav.navigate("edit/$it") }, onScan = { nav.navigate("scan") }, onOpenCare = { nav.navigate("care") })
+                }
+                composable("scan") {
+                    ScanScreen(
+                        onDone = { nav.popBackStack() },
+                        onTypeIn = { nav.navigate("edit/0") { popUpTo("scan") { inclusive = true } } },
+                    )
+                }
                 composable("care") {
                     CareScreen(
                         onBack = { nav.popBackStack() },
