@@ -29,6 +29,7 @@ object Backup {
                     put("trackRefills", m.trackRefills); put("stock", m.stock); put("unitsPerDose", m.unitsPerDose)
                     put("refillWarnDays", m.refillWarnDays); put("alertStyle", m.alertStyle.name); put("createdAt", m.createdAt)
                     put("pillPhoto", m.pillPhoto); put("boxPhoto", m.boxPhoto)
+                    put("rxNumber", m.rxNumber); put("labelDirections", m.labelDirections)
                     m.pharmacyId?.let { put("pharmacyId", it) }
                     m.doctorId?.let { put("doctorId", it) }
                     photoNames += listOf(m.pillPhoto, m.boxPhoto).filter { it.isNotBlank() }
@@ -111,6 +112,8 @@ object Backup {
                 boxPhoto = safeName(o.optString("boxPhoto")),
                 pharmacyId = if (o.has("pharmacyId")) o.getLong("pharmacyId") else null,
                 doctorId = if (o.has("doctorId")) o.getLong("doctorId") else null,
+                rxNumber = o.optString("rxNumber"),
+                labelDirections = o.optString("labelDirections"),
             )
         }
         val ids = medList.map { it.id }.toSet()

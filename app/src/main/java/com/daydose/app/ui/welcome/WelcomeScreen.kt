@@ -126,7 +126,7 @@ fun WelcomeScreen(onFinish: () -> Unit) {
                     2 -> Page(
                         art = { IconArt(Icons.Rounded.Add) },
                         title = "Adding a medicine",
-                        body = "Tap the round + button at the bottom of the screen.\n\nType the medicine's name, choose what time you take it, then tap Save. That's all you need.",
+                        body = "Tap the round + button at the bottom of the screen.\n\nTake a photo of the pharmacy label. Daydose fills in the medicine for you. Check it, pick your times, and you're done. You can also type it in.",
                     )
                     3 -> Page(
                         art = { IconArt(Icons.Rounded.PhotoCamera) },

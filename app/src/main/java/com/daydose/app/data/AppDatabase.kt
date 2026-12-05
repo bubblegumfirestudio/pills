@@ -10,7 +10,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [Medication::class, DoseLog::class, BpReading::class, Contact::class, Appointment::class],
-    version = 4,
+    version = 5,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -49,11 +49,29 @@ abstract class AppDatabase : RoomDatabase() {
 
         val MIGRATION_3_4 = object : Migration(3, 4) {
             override fun migrate(db: SupportSQLiteDatabase) {
-                db.execSQL("ALTER TABLE medications ADD COLUMN scheduleSince INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE medications ADD COLUMN rxNumber TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE medications ADD COLUMN labelDirections TEXT NOT NULL DEFAULT ''")
             }
         }
 
-        val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+        /**
+         * Version 4 shipped in two forms on different branches: label scanning (rxNumber,
+         * labelDirections) and dose history (scheduleSince). This adds whichever columns are missing.
+         */
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                val have = mutableSetOf<String>()
+                db.query("PRAGMA table_info(medications)").use { c ->
+                    val name = c.getColumnIndex("name")
+                    while (c.moveToNext()) have += c.getString(name)
+                }
+                if ("rxNumber" !in have) db.execSQL("ALTER TABLE medications ADD COLUMN rxNumber TEXT NOT NULL DEFAULT ''")
+                if ("labelDirections" !in have) db.execSQL("ALTER TABLE medications ADD COLUMN labelDirections TEXT NOT NULL DEFAULT ''")
+                if ("scheduleSince" !in have) db.execSQL("ALTER TABLE medications ADD COLUMN scheduleSince INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
+        val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
 
         @Volatile private var instance: AppDatabase? = null
 
