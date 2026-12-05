@@ -93,7 +93,8 @@ private val Tabs = listOf(
     Tab("history", "History", Icons.Rounded.CalendarMonth),
 )
 
-private val AdRoutes = setOf("meds", "health", "history", "care")
+// Health holds blood pressure entry, so it stays ad-free like Today, the alarm and the report.
+private val AdRoutes = setOf("meds", "history", "care")
 
 @Composable
 private fun AppRoot(onboardingDone: Boolean, easyMode: Boolean) {
@@ -161,8 +162,9 @@ private fun AppRoot(onboardingDone: Boolean, easyMode: Boolean) {
                     val kind = runCatching { ContactKind.valueOf(e.arguments?.getString("kind") ?: "") }.getOrDefault(ContactKind.DOCTOR)
                     EditContactScreen(contactId = e.arguments?.getLong("id") ?: 0L, kind = kind, onDone = { nav.popBackStack() })
                 }
-                composable("health") { HealthScreen() }
-                composable("history") { HistoryScreen() }
+                composable("health") { HealthScreen(onOpenReport = { nav.navigate("report") }) }
+                composable("history") { HistoryScreen(onOpenReport = { nav.navigate("report") }) }
+                composable("report") { com.daydose.app.ui.report.ReportScreen(onBack = { nav.popBackStack() }) }
                 composable("edit/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) { e ->
                     EditMedScreen(medId = e.arguments?.getLong("id") ?: 0L, onDone = { nav.popBackStack() })
                 }

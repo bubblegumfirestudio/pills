@@ -23,6 +23,9 @@ interface MedicationDao {
     @Query("SELECT * FROM medications WHERE id = :id")
     suspend fun get(id: Long): Medication?
 
+    @Query("SELECT * FROM medications")
+    suspend fun getAllMeds(): List<Medication>
+
     @Query("SELECT * FROM medications WHERE id IN (:ids)")
     suspend fun getAll(ids: List<Long>): List<Medication>
 
@@ -55,18 +58,44 @@ interface DoseLogDao {
 
     @Query("DELETE FROM dose_logs WHERE medicationId = :medId AND scheduledAt = :at")
     suspend fun delete(medId: Long, at: Long)
+
+    @Query("SELECT * FROM dose_logs")
+    suspend fun getAll(): List<DoseLog>
+
+    @Query("SELECT * FROM dose_logs WHERE medicationId = :medId")
+    suspend fun getForMed(medId: Long): List<DoseLog>
+
+    /** Adds rows that don't exist yet and leaves existing records untouched. */
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertIfMissing(list: List<DoseLog>)
+
+    @Query("DELETE FROM dose_logs WHERE medicationId = :medId AND status = 'UNCONFIRMED' AND scheduledAt > :after")
+    suspend fun deleteUnconfirmedAfter(medId: Long, after: Long)
 }
 
 @Dao
 interface BpDao {
-    @Query("SELECT * FROM bp_readings ORDER BY takenAt DESC")
+    /** Newest measurement first; readings with the same time keep the order they were entered. */
+    @Query("SELECT * FROM bp_readings ORDER BY takenAt DESC, id DESC")
     fun observeAll(): Flow<List<BpReading>>
 
-    @Query("SELECT * FROM bp_readings WHERE takenAt >= :from ORDER BY takenAt")
+    @Query("SELECT * FROM bp_readings ORDER BY takenAt DESC, id DESC")
+    suspend fun getAll(): List<BpReading>
+
+    @Query("SELECT * FROM bp_readings WHERE takenAt >= :from ORDER BY takenAt, id")
     suspend fun getSince(from: Long): List<BpReading>
+
+    @Query("SELECT * FROM bp_readings WHERE takenAt >= :from AND takenAt < :to ORDER BY takenAt, id")
+    suspend fun getBetween(from: Long, to: Long): List<BpReading>
+
+    @Query("SELECT * FROM bp_readings WHERE id = :id")
+    suspend fun get(id: Long): BpReading?
 
     @Insert
     suspend fun insert(r: BpReading): Long
+
+    @Update
+    suspend fun update(r: BpReading)
 
     @Delete
     suspend fun delete(r: BpReading)

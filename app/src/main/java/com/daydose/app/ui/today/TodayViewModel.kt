@@ -41,8 +41,8 @@ data class TodayState(
     val now: Long = System.currentTimeMillis(),
     val care: CareInfo = CareInfo(),
 ) {
-    val taken get() = items.count { it.state == DoseState.TAKEN && it.med.frequency != Frequency.AS_NEEDED }
-    val total get() = items.count { it.med.frequency != Frequency.AS_NEEDED }
+    val taken get() = items.count { it.state == DoseState.TAKEN && it.scheduled }
+    val total get() = items.count { it.scheduled }
     val next: DoseItem? get() = items.firstOrNull { it.state == DoseState.DUE || it.state == DoseState.OVERDUE || it.state == DoseState.UPCOMING }
 }
 
@@ -77,11 +77,11 @@ class TodayViewModel(app: Application) : AndroidViewModel(app) {
         val monday = date.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
         val (from, _) = Schedule.dayBounds(monday, zone)
         val (_, to) = Schedule.dayBounds(monday.plusDays(6), zone)
-        combine(c.db.medicationDao().observeActive(), c.db.doseLogDao().observeBetween(from, to)) { meds, logs ->
+        combine(c.db.medicationDao().observeAll(), c.db.doseLogDao().observeBetween(from, to)) { meds, logs ->
             (0..6).map { i ->
                 val d = monday.plusDays(i.toLong())
                 val items = c.doses.buildDay(d, zone, meds, logs, System.currentTimeMillis())
-                    .filter { it.med.frequency != Frequency.AS_NEEDED }
+                    .filter { it.scheduled }
                 DaySummary(d, items.size, items.count { it.state == DoseState.TAKEN }, items.count { it.state == DoseState.SKIPPED })
             }
         }

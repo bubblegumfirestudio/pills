@@ -176,7 +176,8 @@ fun EditMedScreen(medId: Long, onDone: () -> Unit) {
                 listOf(o.pillPhoto, o.boxPhoto).filter { it.isNotBlank() && it != pillPhoto && it != boxPhoto }
                     .forEach { PhotoStore.delete(context, it) }
             }
-            if (med.id == 0L) c.db.medicationDao().insert(med) else c.db.medicationDao().update(med)
+            // Keeps past doses in history when the schedule changes, then re-arms reminders.
+            c.doses.saveMedication(original, med.copy(scheduleSince = original?.scheduleSince ?: 0L))
             c.scheduler.rescheduleAll()
             onDone()
         }

@@ -33,7 +33,7 @@ object Notifications {
     const val CHANNEL_REFILLS = "refills"
     const val CHANNEL_APPOINTMENTS = "appointments"
     const val CHANNEL_BP = "bp_reminders"
-    private const val TEST_ID = 42
+    const val TEST_ID = 42
 
     private fun alarmChannelId(context: Context) = CHANNEL_ALARM_PREFIX + context.container.settings.channelVersion
     private fun soundChannelId(context: Context) = CHANNEL_SOUND_PREFIX + context.container.settings.channelVersion

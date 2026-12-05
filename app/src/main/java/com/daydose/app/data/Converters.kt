@@ -12,5 +12,5 @@ class Converters {
     @TypeConverter fun kindToString(v: ContactKind): String = v.name
     @TypeConverter fun stringToKind(v: String): ContactKind = runCatching { ContactKind.valueOf(v) }.getOrDefault(ContactKind.DOCTOR)
     @TypeConverter fun statusToString(v: DoseStatus): String = v.name
-    @TypeConverter fun stringToStatus(v: String): DoseStatus = DoseStatus.valueOf(v)
+    @TypeConverter fun stringToStatus(v: String): DoseStatus = runCatching { DoseStatus.valueOf(v) }.getOrDefault(DoseStatus.UNCONFIRMED)
 }

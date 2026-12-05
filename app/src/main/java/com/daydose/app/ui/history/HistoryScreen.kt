@@ -64,7 +64,7 @@ import java.time.format.TextStyle
 import java.util.Locale
 
 @Composable
-fun HistoryScreen() {
+fun HistoryScreen(onOpenReport: () -> Unit) {
     val context = LocalContext.current
     val c = context.container
     val zone = ZoneId.systemDefault()
@@ -88,7 +88,7 @@ fun HistoryScreen() {
 
     val scheduled30 = last30.sumOf { it.scheduled }
     val taken30 = last30.sumOf { it.taken }
-    // Today's doses that haven't come up yet shouldn't count as missed.
+    // Today's doses that haven't come up yet shouldn't count as unconfirmed.
     val missed30 = last30.dropLast(1).sumOf { (it.scheduled - it.taken - it.skipped).coerceAtLeast(0) }
     val pct = if (scheduled30 == 0) null else (taken30 * 100 / scheduled30)
 
@@ -98,17 +98,17 @@ fun HistoryScreen() {
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("History", style = MaterialTheme.typography.headlineMedium, color = Day.colors.ink, modifier = Modifier.weight(1f))
-            OutlinedButton(onClick = { scope.launch { shareReport(context) } }, shape = RoundedCornerShape(20.dp)) {
+            OutlinedButton(onClick = onOpenReport, shape = RoundedCornerShape(20.dp)) {
                 Icon(Icons.Rounded.IosShare, contentDescription = null, tint = Day.colors.ink, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.size(6.dp))
-                Text("Doctor report", color = Day.colors.ink)
+                Text("Share report", color = Day.colors.ink)
             }
         }
 
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Stat(pct?.let { "$it%" } ?: "–", "Taken, 30 days", Modifier.weight(1f))
             Stat("$streak", "Day streak", Modifier.weight(1f))
-            Stat("$missed30", "Missed, 30 days", Modifier.weight(1f))
+            Stat("$missed30", "Unconfirmed, 30 days", Modifier.weight(1f))
         }
 
         DayCard {
@@ -134,7 +134,7 @@ fun HistoryScreen() {
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 LegendSwatch("All taken", Day.colors.accent, filled = true)
                 LegendSwatch("Some taken", Day.colors.accentSoft, filled = true)
-                LegendSwatch("Missed", Day.colors.danger, filled = false)
+                LegendSwatch("None taken", Day.colors.danger, filled = false)
             }
         }
 
@@ -216,46 +216,4 @@ private fun LegendSwatch(label: String, color: Color, filled: Boolean) {
         )
         Text(label, style = MaterialTheme.typography.labelSmall, color = Day.colors.muted)
     }
-}
-
-/** Builds a CSV of the last 90 days of doses and blood pressure and opens the share sheet. */
-private suspend fun shareReport(context: Context) {
-    val c = context.container
-    val zone = ZoneId.systemDefault()
-    val file = withContext(Dispatchers.IO) {
-        val today = LocalDate.now()
-        val from = today.minusDays(89)
-        val (start, _) = Schedule.dayBounds(from, zone)
-        val (_, end) = Schedule.dayBounds(today, zone)
-        val meds = c.db.medicationDao().getActive()
-        val logs = c.db.doseLogDao().getBetween(start, end).associateBy { it.medicationId to it.scheduledAt }
-        val fmt = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
-        fun ts(m: Long) = Instant.ofEpochMilli(m).atZone(zone).format(fmt)
-        val sb = StringBuilder()
-        sb.append("Daydose report,${today}\n\n")
-        sb.append("MEDICATION DOSES (last 90 days)\nScheduled,Medication,Dose,Status,Logged at\n")
-        var d = from
-        while (!d.isAfter(today)) {
-            for (med in meds) for (t in Schedule.dosesOn(med, d, zone)) {
-                if (t > System.currentTimeMillis()) continue
-                val log = logs[med.id to t]
-                val status = when (log?.status) { DoseStatus.TAKEN -> "Taken"; DoseStatus.SKIPPED -> "Skipped"; null -> "Missed" }
-                sb.append("${ts(t)},\"${med.displayName.replace("\"", "'")}\",\"${med.dose}\",$status,${log?.let { ts(it.actionAt) } ?: ""}\n")
-            }
-            d = d.plusDays(1)
-        }
-        sb.append("\nBLOOD PRESSURE\nTaken at,Systolic,Diastolic,Pulse,Category,Note\n")
-        c.db.bpDao().getSince(start).forEach { r ->
-            sb.append("${ts(r.takenAt)},${r.systolic},${r.diastolic},${r.pulse ?: ""},${com.daydose.app.data.BpCategory.of(r.systolic, r.diastolic).label},\"${r.note.replace("\"", "'")}\"\n")
-        }
-        val dir = File(context.cacheDir, "reports").apply { mkdirs() }
-        File(dir, "daydose-report-$today.csv").apply { writeText(sb.toString()) }
-    }
-    val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
-    val send = Intent(Intent.ACTION_SEND)
-        .setType("text/csv")
-        .putExtra(Intent.EXTRA_STREAM, uri)
-        .putExtra(Intent.EXTRA_SUBJECT, "Daydose medication and blood pressure report")
-        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-    context.startActivity(Intent.createChooser(send, "Share report").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 }

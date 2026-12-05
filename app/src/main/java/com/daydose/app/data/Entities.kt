@@ -12,7 +12,12 @@ enum class Frequency { DAILY, SPECIFIC_DAYS, EVERY_N_DAYS, AS_NEEDED }
 /** What the pill looks like, used for the icon. */
 enum class PillShape { ROUND, OVAL, CAPSULE, LIQUID, INJECTION, DROPS }
 
-enum class DoseStatus { TAKEN, SKIPPED }
+/**
+ * What happened to one scheduled dose. UNCONFIRMED means the dose came due and nobody answered it
+ * (snoozed, dismissed, or ignored). Rows with UNCONFIRMED are written when a schedule changes so
+ * the old doses stay in history; otherwise a missing row means the same thing.
+ */
+enum class DoseStatus { TAKEN, SKIPPED, UNCONFIRMED }
 
 @Entity(tableName = "medications")
 data class Medication(
@@ -53,6 +58,12 @@ data class Medication(
     val pharmacyId: Long? = null,
     /** Contact id of the prescribing doctor. */
     val doctorId: Long? = null,
+    /**
+     * Epoch millis from which the current schedule applies. Doses before this come only from
+     * stored dose records, so editing or pausing a schedule never rewrites past history.
+     */
+    @ColumnInfo(defaultValue = "0")
+    val scheduleSince: Long = 0,
 ) {
     val timeList: List<Int>
         get() = times.split(',').mapNotNull { it.trim().toIntOrNull() }.sorted()

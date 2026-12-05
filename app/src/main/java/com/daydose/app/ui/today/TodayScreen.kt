@@ -165,7 +165,7 @@ fun TodayScreen(
                         }
                     }
                 }
-                val scheduled = state.items.filter { it.med.frequency != com.daydose.app.data.Frequency.AS_NEEDED }
+                val scheduled = state.items.filter { it.scheduled }
                 val groups = scheduled.groupBy { it.scheduledAt }
                 if (groups.isEmpty() && state.hasMeds) {
                     item {
@@ -252,9 +252,19 @@ private fun PermissionBanners(onOpenSettings: () -> Unit) {
         notifOk = Notifications.canPost(context)
         problems = ReminderHealth.check(context).count { !it.ok && it.critical }
     }
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
-        notifOk = it
+    fun openNotificationSettings() {
+        runCatching {
+            context.startActivity(
+                android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName)
+            )
+        }
+    }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        notifOk = granted && Notifications.canPost(context)
         problems = ReminderHealth.check(context).count { !it.ok && it.critical }
+        // Android stops showing the permission prompt after it's been declined, so go to settings instead.
+        if (!granted) openNotificationSettings()
     }
     val seen = context.container.settings.state.collectAsStateWithLifecycle().value.reminderCheckSeen
 
@@ -263,9 +273,15 @@ private fun PermissionBanners(onOpenSettings: () -> Unit) {
             context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
         ) {
             Banner(
-                text = "Turn on notifications so Daydose can remind you to take your meds.",
+                text = "Reminders are off: Daydose isn't allowed to show notifications. Turn them on so you get your dose alarms.",
                 actionLabel = "Turn on",
                 onAction = { launcher.launch(Manifest.permission.POST_NOTIFICATIONS) },
+            )
+        } else if (!notifOk) {
+            Banner(
+                text = "Reminders are off: notifications for Daydose are turned off in Android settings.",
+                actionLabel = "Open settings",
+                onAction = { openNotificationSettings() },
             )
         } else if (problems > 0) {
             Banner(
@@ -429,6 +445,9 @@ private fun DoseCard(item: DoseItem, onTap: (DoseItem) -> Unit, onTake: (DoseIte
             )
             val detail = listOf(item.med.dose, item.med.instructions).filter { it.isNotBlank() }.joinToString(" · ")
             Text(detail, style = MaterialTheme.typography.bodySmall, color = colors.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (item.state == DoseState.OVERDUE) {
+                Text("Unconfirmed", style = MaterialTheme.typography.labelMedium, color = colors.danger)
+            }
         }
         when (item.state) {
             DoseState.TAKEN -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -446,7 +465,7 @@ private fun DoseCard(item: DoseItem, onTap: (DoseItem) -> Unit, onTake: (DoseIte
                     containerColor = if (item.state == DoseState.OVERDUE) colors.danger else colors.accent,
                     contentColor = Color.White,
                 ),
-            ) { Text(if (Day.easy) "I took it" else if (item.state == DoseState.OVERDUE) "Take now" else "Take", fontWeight = FontWeight.SemiBold) }
+            ) { Text(if (Day.easy) "I took it" else if (item.state == DoseState.OVERDUE) "Mark taken" else "Take", fontWeight = FontWeight.SemiBold) }
         }
         if (!actionable) Spacer(Modifier.width(0.dp))
     }

@@ -24,6 +24,7 @@ android {
         val admobBannerId = System.getenv("ADMOB_BANNER_ID")?.takeIf { it.isNotBlank() }
             ?: "ca-app-pub-3940256099942544/9214589741"
         manifestPlaceholders["admobAppId"] = admobAppId
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "ADMOB_BANNER_ID", "\"$admobBannerId\"")
     }
 
@@ -91,4 +92,8 @@ dependencies {
     implementation(libs.ump)
     implementation(libs.billing)
     testImplementation(libs.junit)
+    androidTestImplementation(libs.junit)
+    androidTestImplementation(libs.androidx.test.ext.junit)
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.androidx.test.core)
 }

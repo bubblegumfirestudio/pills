@@ -54,6 +54,22 @@ class ReminderScheduler(
         scheduleCare()
     }
 
+    /**
+     * After the phone restarts, shows any dose from the last [windowMillis] that came due while it
+     * was off and still has no answer. The dose stays unconfirmed until the person responds.
+     */
+    suspend fun catchUpMissed(windowMillis: Long = 2 * 60 * 60_000L) {
+        val zone = ZoneId.systemDefault()
+        val now = System.currentTimeMillis()
+        val times = db.medicationDao().getActive()
+            .flatMap { com.daydose.app.data.DoseRecords.scheduled(it, now - windowMillis, now + 1, zone) }
+            .toSortedSet()
+        for (t in times) {
+            val pending = doses.pendingAt(t, zone)
+            if (pending.isNotEmpty()) Notifications.showDose(context, t, pending, followUp = true)
+        }
+    }
+
     private val carePrefs = context.getSharedPreferences("care_alarms", Context.MODE_PRIVATE)
 
     /** When appointment reminders were last handled, so two reminders at the same moment both fire. */

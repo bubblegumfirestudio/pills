@@ -13,7 +13,10 @@ class BootReceiver : BroadcastReceiver() {
         val result = goAsync()
         context.appScope.launch {
             try {
-                context.container.scheduler.rescheduleAll()
+                val scheduler = context.container.scheduler
+                scheduler.rescheduleAll()
+                // Doses that came due while the phone was off would otherwise never ring.
+                if (intent.action == Intent.ACTION_BOOT_COMPLETED) scheduler.catchUpMissed()
             } finally {
                 result.finish()
             }
