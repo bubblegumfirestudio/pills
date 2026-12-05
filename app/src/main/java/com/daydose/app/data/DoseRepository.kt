@@ -1,19 +1,30 @@
 package com.daydose.app.data
 
+import androidx.room.withTransaction
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.flow.combine
 import java.time.LocalDate
 import java.time.ZoneId
 
 enum class DoseState { TAKEN, SKIPPED, DUE, OVERDUE, UPCOMING }
 
-/** One scheduled dose of one medication, joined with its log if there is one. */
+/**
+ * One scheduled dose of one medication, joined with its record if there is one.
+ * [scheduled] is false for an as-needed dose the person logged themselves.
+ */
 data class DoseItem(
     val med: Medication,
     val scheduledAt: Long,
     val log: DoseLog?,
     val state: DoseState,
-)
+    val scheduled: Boolean = true,
+) {
+    /** The dose time has passed and nobody marked it taken or skipped. */
+    fun isUnconfirmed(now: Long): Boolean =
+        scheduled && scheduledAt <= now && state != DoseState.TAKEN && state != DoseState.SKIPPED
+}
 
 /** Per-day adherence summary used by History. */
 data class DaySummary(val date: LocalDate, val scheduled: Int, val taken: Int, val skipped: Int) {
@@ -27,17 +38,17 @@ class DoseRepository(private val db: AppDatabase) {
     private val meds = db.medicationDao()
     private val logs = db.doseLogDao()
 
-    /** A dose counts as "due" from 30 minutes before until 60 minutes after its time. */
-    private val dueBefore = 30 * 60_000L
-    private val overdueAfter = 60 * 60_000L
+    /** Serializes dose writes so a double tap or a retried notification action makes one record. */
+    private val writeLock = Mutex()
 
     fun observeDay(date: LocalDate, zone: ZoneId, nowProvider: () -> Long): Flow<List<DoseItem>> {
         val (from, to) = Schedule.dayBounds(date, zone)
-        return combine(meds.observeActive(), logs.observeBetween(from, to)) { medList, logList ->
+        return combine(meds.observeAll(), logs.observeBetween(from, to)) { medList, logList ->
             buildDay(date, zone, medList, logList, nowProvider())
         }
     }
 
+    /** [medList] should hold every medication, paused ones included, so their past records show. */
     fun buildDay(
         date: LocalDate,
         zone: ZoneId,
@@ -45,44 +56,30 @@ class DoseRepository(private val db: AppDatabase) {
         logList: List<DoseLog>,
         now: Long,
     ): List<DoseItem> {
-        val byKey = logList.associateBy { it.medicationId to it.scheduledAt }
-        val items = mutableListOf<DoseItem>()
-        for (med in medList) {
-            for (t in Schedule.dosesOn(med, date, zone)) {
-                val log = byKey[med.id to t]
-                items += DoseItem(med, t, log, stateOf(t, log, now))
-            }
-        }
-        // As-needed doses logged today show up too.
-        val asNeeded = medList.filter { it.frequency == Frequency.AS_NEEDED }.associateBy { it.id }
-        for (log in logList) {
-            val med = asNeeded[log.medicationId] ?: continue
-            items += DoseItem(med, log.scheduledAt, log, stateOf(log.scheduledAt, log, now))
-        }
-        return items.sortedWith(compareBy({ it.scheduledAt }, { it.med.name.lowercase() }))
+        val (from, to) = Schedule.dayBounds(date, zone)
+        return DoseRecords.build(medList, logList, from, to, zone, now)
     }
 
-    fun stateOf(scheduledAt: Long, log: DoseLog?, now: Long): DoseState = when {
-        log?.status == DoseStatus.TAKEN -> DoseState.TAKEN
-        log?.status == DoseStatus.SKIPPED -> DoseState.SKIPPED
-        now < scheduledAt - dueBefore -> DoseState.UPCOMING
-        now <= scheduledAt + overdueAfter -> DoseState.DUE
-        else -> DoseState.OVERDUE
-    }
+    /** Every dose record between [from] and [to] (epoch millis, end exclusive). */
+    suspend fun records(from: Long, to: Long, zone: ZoneId, now: Long = System.currentTimeMillis()): List<DoseItem> =
+        DoseRecords.build(meds.getAllMeds(), logs.getBetween(from, to), from, to, zone, now)
 
-    suspend fun markTaken(medId: Long, scheduledAt: Long, actionAt: Long = System.currentTimeMillis()) {
+    fun stateOf(scheduledAt: Long, log: DoseLog?, now: Long): DoseState = DoseRecords.stateOf(scheduledAt, log, now)
+
+    suspend fun markTaken(medId: Long, scheduledAt: Long, actionAt: Long = System.currentTimeMillis()) = write {
         val previous = logs.find(medId, scheduledAt)
         if (previous?.status == DoseStatus.TAKEN) {
             if (previous.actionAt != actionAt) logs.upsert(previous.copy(actionAt = actionAt))
-            return
+            return@write
         }
         logs.upsert(DoseLog(id = previous?.id ?: 0, medicationId = medId, scheduledAt = scheduledAt, status = DoseStatus.TAKEN, actionAt = actionAt))
-        val med = meds.get(medId) ?: return
+        val med = meds.get(medId) ?: return@write
         meds.adjustStock(medId, -med.unitsPerDose)
     }
 
-    suspend fun markSkipped(medId: Long, scheduledAt: Long) {
+    suspend fun markSkipped(medId: Long, scheduledAt: Long) = write {
         val previous = logs.find(medId, scheduledAt)
+        if (previous?.status == DoseStatus.SKIPPED) return@write
         if (previous?.status == DoseStatus.TAKEN) {
             val med = meds.get(medId)
             if (med != null) meds.adjustStock(medId, med.unitsPerDose)
@@ -90,13 +87,16 @@ class DoseRepository(private val db: AppDatabase) {
         logs.upsert(DoseLog(id = previous?.id ?: 0, medicationId = medId, scheduledAt = scheduledAt, status = DoseStatus.SKIPPED))
     }
 
-    suspend fun undo(medId: Long, scheduledAt: Long) {
-        val previous = logs.find(medId, scheduledAt) ?: return
-        logs.delete(medId, scheduledAt)
-        if (previous.status == DoseStatus.TAKEN) {
-            val med = meds.get(medId) ?: return
-            meds.adjustStock(medId, med.unitsPerDose)
+    /** Puts the dose back to unconfirmed. An as-needed log is removed instead. */
+    suspend fun undo(medId: Long, scheduledAt: Long) = write {
+        val previous = logs.find(medId, scheduledAt) ?: return@write
+        val med = meds.get(medId)
+        if (med == null || med.frequency == Frequency.AS_NEEDED) {
+            logs.delete(medId, scheduledAt)
+        } else {
+            logs.upsert(previous.copy(status = DoseStatus.UNCONFIRMED, actionAt = scheduledAt))
         }
+        if (previous.status == DoseStatus.TAKEN && med != null) meds.adjustStock(medId, med.unitsPerDose)
     }
 
     /** Log an as-needed dose right now. */
@@ -106,35 +106,55 @@ class DoseRepository(private val db: AppDatabase) {
     }
 
     /** Doses at [scheduledAt] that still need an answer. */
-    suspend fun pendingAt(scheduledAt: Long, zone: ZoneId): List<Medication> {
-        val date = Schedule.localDate(scheduledAt, zone)
-        return meds.getActive().filter { med ->
-            scheduledAt in Schedule.dosesOn(med, date, zone) && logs.find(med.id, scheduledAt) == null
+    suspend fun pendingAt(scheduledAt: Long, zone: ZoneId): List<Medication> =
+        meds.getActive().filter { med ->
+            DoseRecords.scheduled(med, scheduledAt, scheduledAt + 1, zone).isNotEmpty() &&
+                logs.find(med.id, scheduledAt)?.status.let { it == null || it == DoseStatus.UNCONFIRMED }
+        }
+
+    /**
+     * Saves a new or edited medication. When the schedule changes, every past dose of the old
+     * schedule is kept as a record, leftover future placeholders are removed, and the new schedule
+     * starts now. Returns the medication id.
+     */
+    suspend fun saveMedication(
+        original: Medication?,
+        med: Medication,
+        zone: ZoneId = ZoneId.systemDefault(),
+        now: Long = System.currentTimeMillis(),
+    ): Long = writeLock.withLock {
+        db.withTransaction {
+            if (original == null || med.id == 0L) {
+                meds.insert(med)
+            } else {
+                var toSave = med
+                if (DoseRecords.scheduleChanged(original, med)) {
+                    logs.insertIfMissing(DoseRecords.freezeRows(original, now, zone))
+                    logs.deleteUnconfirmedAfter(med.id, now)
+                    toSave = med.copy(scheduleSince = now)
+                }
+                meds.update(toSave)
+                med.id
+            }
         }
     }
 
     suspend fun summaries(from: LocalDate, to: LocalDate, zone: ZoneId): List<DaySummary> {
-        val medList = meds.getActive()
         val (start, _) = Schedule.dayBounds(from, zone)
         val (_, end) = Schedule.dayBounds(to, zone)
-        val logList = logs.getBetween(start, end)
-        val byKey = logList.associateBy { it.medicationId to it.scheduledAt }
+        val byDay = records(start, end, zone).filter { it.scheduled }.groupBy { Schedule.localDate(it.scheduledAt, zone) }
         val out = mutableListOf<DaySummary>()
         var d = from
         while (!d.isAfter(to)) {
-            var scheduled = 0; var taken = 0; var skipped = 0
-            for (med in medList) for (t in Schedule.dosesOn(med, d, zone)) {
-                scheduled++
-                when (byKey[med.id to t]?.status) {
-                    DoseStatus.TAKEN -> taken++
-                    DoseStatus.SKIPPED -> skipped++
-                    null -> {}
-                }
-            }
-            out += DaySummary(d, scheduled, taken, skipped)
+            val day = byDay[d].orEmpty()
+            out += DaySummary(d, day.size, day.count { it.state == DoseState.TAKEN }, day.count { it.state == DoseState.SKIPPED })
             d = d.plusDays(1)
         }
         return out
+    }
+
+    private suspend fun write(block: suspend () -> Unit) {
+        writeLock.withLock { db.withTransaction { block() } }
     }
 }
 

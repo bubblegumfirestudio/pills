@@ -70,6 +70,16 @@ import androidx.compose.runtime.LaunchedEffect
 import com.daydose.app.ui.theme.Day
 import com.daydose.app.util.formatTime
 import kotlinx.coroutines.launch
+import androidx.compose.material.icons.rounded.IosShare
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.SelectableDates
+import androidx.compose.material3.TimePicker
+import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.material3.rememberTimePickerState
+import com.daydose.app.util.formatMinutes
+import com.daydose.app.util.is24h
+import java.time.ZoneOffset
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -86,12 +96,13 @@ private val CategoryColors = mapOf(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HealthScreen() {
+fun HealthScreen(onOpenReport: () -> Unit = {}) {
     val context = LocalContext.current
     val dao = context.container.db.bpDao()
     val flow = remember { dao.observeAll() }
     val readings by flow.collectAsState(initial = emptyList())
-    var adding by remember { mutableStateOf(false) }
+    // The reading open in the entry sheet: id 0 for a new one, otherwise the one being corrected.
+    var editing by remember { mutableStateOf<BpReading?>(null) }
     var range by remember { mutableIntStateOf(7) }
     var toDelete by remember { mutableStateOf<BpReading?>(null) }
     var timer by remember { mutableStateOf(false) }
@@ -126,7 +137,7 @@ fun HealthScreen() {
         }
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                BigButton("Add reading", { adding = true }, leading = { Icon(Icons.Rounded.Add, contentDescription = null) })
+                BigButton("Add reading", { editing = BpReading(systolic = 0, diastolic = 0) }, leading = { Icon(Icons.Rounded.Add, contentDescription = null) })
                 OutlinedButton(
                     onClick = { timer = true },
                     shape = RoundedCornerShape(28.dp),
@@ -135,31 +146,48 @@ fun HealthScreen() {
                     Icon(Icons.Rounded.Timer, contentDescription = null, tint = Day.colors.accent)
                     Text("  5-minute rest timer", color = Day.colors.ink, style = MaterialTheme.typography.titleSmall)
                 }
+                OutlinedButton(
+                    onClick = onOpenReport,
+                    shape = RoundedCornerShape(28.dp),
+                    modifier = Modifier.fillMaxWidth().height(52.dp),
+                ) {
+                    Icon(Icons.Rounded.IosShare, contentDescription = null, tint = Day.colors.accent)
+                    Text("  Share report with your doctor", color = Day.colors.ink, style = MaterialTheme.typography.titleSmall)
+                }
             }
         }
         item { BpReminderCard() }
         if (readings.isNotEmpty()) {
-            item { Text("All readings", style = MaterialTheme.typography.titleMedium, color = Day.colors.ink, modifier = Modifier.padding(top = 8.dp)) }
-            items(readings, key = { it.id }) { r -> ReadingRow(r) { toDelete = r } }
+            item {
+                Column(Modifier.padding(top = 8.dp)) {
+                    Text("All readings", style = MaterialTheme.typography.titleMedium, color = Day.colors.ink)
+                    Text("Newest first. Tap a reading to correct it.", style = MaterialTheme.typography.bodySmall, color = Day.colors.muted)
+                }
+            }
+            items(readings, key = { it.id }) { r -> ReadingRow(r) { editing = r } }
         }
     }
 
-    if (adding) {
+    editing?.let { current ->
         val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        ModalBottomSheet(onDismissRequest = { adding = false }, sheetState = sheet, containerColor = Day.colors.card) {
-            AddReadingForm(onSave = { r ->
-                scope.launch {
-                    dao.insert(r)
-                    adding = false
-                }
-            })
+        ModalBottomSheet(onDismissRequest = { editing = null }, sheetState = sheet, containerColor = Day.colors.card) {
+            ReadingForm(
+                initial = current,
+                onSave = { r ->
+                    scope.launch {
+                        if (r.id == 0L) dao.insert(r) else dao.update(r)
+                        editing = null
+                    }
+                },
+                onDelete = if (current.id == 0L) null else ({ editing = null; toDelete = current }),
+            )
         }
     }
 
     if (timer) {
         RestTimerDialog(
             onDismiss = { timer = false },
-            onReady = { timer = false; adding = true },
+            onReady = { timer = false; editing = BpReading(systolic = 0, diastolic = 0) },
         )
     }
 
@@ -179,10 +207,11 @@ fun HealthScreen() {
 private fun dateTime(context: android.content.Context, millis: Long): String {
     val date = Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()).toLocalDate()
     val today = LocalDate.now()
-    val day = when (date) {
-        today -> "Today"
-        today.minusDays(1) -> "Yesterday"
-        else -> date.format(DateTimeFormatter.ofPattern("MMM d", Locale.getDefault()))
+    val day = when {
+        date == today -> "Today"
+        date == today.minusDays(1) -> "Yesterday"
+        date.year == today.year -> date.format(DateTimeFormatter.ofPattern("MMM d", Locale.getDefault()))
+        else -> date.format(DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.getDefault()))
     }
     return "$day ${formatTime(context, millis)}"
 }
@@ -334,46 +363,125 @@ private fun ReadingRow(r: BpReading, onLongPress: () -> Unit) {
         Box(Modifier.size(10.dp).clip(RoundedCornerShape(5.dp)).background(CategoryColors.getValue(cat)))
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text("${r.systolic}/${r.diastolic}" + (r.pulse?.let { "  ·  ♥ $it" } ?: ""), style = MaterialTheme.typography.titleSmall, color = Day.colors.ink)
+            Text("${r.systolic}/${r.diastolic}" + (r.pulse?.let { "  ·  pulse $it" } ?: ""), style = MaterialTheme.typography.titleMedium, color = Day.colors.ink)
             Text(
                 dateTime(context, r.takenAt) + if (r.note.isNotBlank()) " · ${r.note}" else "",
-                style = MaterialTheme.typography.bodySmall, color = Day.colors.muted, maxLines = 1,
+                style = MaterialTheme.typography.bodyMedium, color = Day.colors.muted, maxLines = 2,
             )
         }
         Text(cat.label, style = MaterialTheme.typography.labelSmall, color = Day.colors.muted)
     }
 }
 
+/**
+ * Entry and correction form for one reading from any cuff. The date and time default to now and
+ * can be moved back for a reading taken earlier.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun AddReadingForm(onSave: (BpReading) -> Unit) {
-    var sys by remember { mutableStateOf("") }
-    var dia by remember { mutableStateOf("") }
-    var pulse by remember { mutableStateOf("") }
-    var note by remember { mutableStateOf("") }
+private fun ReadingForm(initial: BpReading, onSave: (BpReading) -> Unit, onDelete: (() -> Unit)?) {
+    val context = LocalContext.current
+    val isNew = initial.id == 0L
+    val zone = ZoneId.systemDefault()
+    var sys by remember { mutableStateOf(if (isNew) "" else initial.systolic.toString()) }
+    var dia by remember { mutableStateOf(if (isNew) "" else initial.diastolic.toString()) }
+    var pulse by remember { mutableStateOf(initial.pulse?.toString() ?: "") }
+    var note by remember { mutableStateOf(initial.note) }
+    val start = Instant.ofEpochMilli(if (isNew) System.currentTimeMillis() else initial.takenAt).atZone(zone)
+    var date by remember { mutableStateOf(start.toLocalDate()) }
+    var minutes by remember { mutableIntStateOf(start.hour * 60 + start.minute) }
+    var pickDate by remember { mutableStateOf(false) }
+    var pickTime by remember { mutableStateOf(false) }
+
+    val takenAt = date.atTime(minutes / 60, minutes % 60).atZone(zone).toInstant().toEpochMilli()
+    val inFuture = takenAt > System.currentTimeMillis() + 60_000L
     val s = sys.toIntOrNull()
     val d = dia.toIntOrNull()
-    val valid = s != null && d != null && s in 60..260 && d in 30..180 && s > d
+    val numbersOk = s != null && d != null && s in 60..260 && d in 30..180 && s > d
+    val valid = numbersOk && !inFuture
     Column(Modifier.padding(start = 22.dp, end = 22.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Text("New reading", style = MaterialTheme.typography.headlineSmall, color = Day.colors.ink)
+        Text(if (isNew) "New reading" else "Correct reading", style = MaterialTheme.typography.headlineSmall, color = Day.colors.ink)
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            NumField("Systolic", sys, { sys = it }, Modifier.weight(1f))
+            NumField("Systolic (top)", sys, { sys = it }, Modifier.weight(1f))
             NumField("Diastolic", dia, { dia = it }, Modifier.weight(1f))
             NumField("Pulse", pulse, { pulse = it }, Modifier.weight(1f))
         }
-        if (s != null && d != null && valid) {
+        if (s != null && d != null && numbersOk) {
             Text("Category: ${BpCategory.of(s, d).label}", style = MaterialTheme.typography.labelLarge, color = Day.colors.muted)
         } else if (sys.isNotEmpty() && dia.isNotEmpty()) {
-            Text("Check the numbers: the top number is usually 90 to 200 and higher than the bottom one.", style = MaterialTheme.typography.bodySmall, color = Day.colors.danger)
+            Text("Check the numbers: the top number is usually 90 to 200 and higher than the bottom one.", style = MaterialTheme.typography.bodyMedium, color = Day.colors.danger)
+        }
+        Text("When was it measured?", style = MaterialTheme.typography.titleSmall, color = Day.colors.ink)
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            OutlinedButton(onClick = { pickDate = true }, modifier = Modifier.weight(1f).height(56.dp), shape = RoundedCornerShape(16.dp)) {
+                Text(dayLabel(date), color = Day.colors.ink, style = MaterialTheme.typography.titleSmall)
+            }
+            OutlinedButton(onClick = { pickTime = true }, modifier = Modifier.weight(1f).height(56.dp), shape = RoundedCornerShape(16.dp)) {
+                Text(formatMinutes(context, minutes), color = Day.colors.ink, style = MaterialTheme.typography.titleSmall)
+            }
+        }
+        if (inFuture) {
+            Text("That time hasn't happened yet. Pick the time the reading was taken.", style = MaterialTheme.typography.bodyMedium, color = Day.colors.danger)
         }
         OutlinedTextField(
-            value = note, onValueChange = { note = it.take(80) },
-            label = { Text("Note (optional)") }, singleLine = true, shape = RoundedCornerShape(14.dp),
+            value = note, onValueChange = { note = it.take(200) },
+            label = { Text("Note (optional)") }, shape = RoundedCornerShape(14.dp),
+            textStyle = MaterialTheme.typography.bodyLarge,
             modifier = Modifier.fillMaxWidth(),
             colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Day.colors.accent, unfocusedBorderColor = Day.colors.line),
         )
-        BigButton("Save reading", {
-            if (valid) onSave(BpReading(systolic = s!!, diastolic = d!!, pulse = pulse.toIntOrNull()?.takeIf { it in 25..250 }, note = note.trim()))
+        BigButton(if (isNew) "Save reading" else "Save correction", {
+            if (valid) onSave(
+                initial.copy(
+                    systolic = s!!, diastolic = d!!,
+                    pulse = pulse.toIntOrNull()?.takeIf { it in 25..250 },
+                    note = note.trim(), takenAt = takenAt,
+                )
+            )
         }, enabled = valid)
+        if (onDelete != null) {
+            TextButton(onClick = onDelete, modifier = Modifier.fillMaxWidth()) {
+                Text("Delete this reading", color = Day.colors.danger, style = MaterialTheme.typography.titleSmall)
+            }
+        }
+    }
+
+    if (pickDate) {
+        val state = rememberDatePickerState(
+            initialSelectedDateMillis = date.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(),
+            selectableDates = object : SelectableDates {
+                override fun isSelectableDate(utcTimeMillis: Long): Boolean =
+                    !Instant.ofEpochMilli(utcTimeMillis).atZone(ZoneOffset.UTC).toLocalDate().isAfter(LocalDate.now())
+            },
+        )
+        DatePickerDialog(
+            onDismissRequest = { pickDate = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    state.selectedDateMillis?.let { date = Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate() }
+                    pickDate = false
+                }) { Text("OK") }
+            },
+            dismissButton = { TextButton(onClick = { pickDate = false }) { Text("Cancel") } },
+        ) { DatePicker(state = state) }
+    }
+    if (pickTime) {
+        val state = rememberTimePickerState(initialHour = minutes / 60, initialMinute = minutes % 60, is24Hour = is24h(context))
+        AlertDialog(
+            onDismissRequest = { pickTime = false },
+            confirmButton = { TextButton(onClick = { minutes = state.hour * 60 + state.minute; pickTime = false }) { Text("OK") } },
+            dismissButton = { TextButton(onClick = { pickTime = false }) { Text("Cancel") } },
+            text = { TimePicker(state = state) },
+        )
+    }
+}
+
+private fun dayLabel(date: LocalDate): String {
+    val today = LocalDate.now()
+    return when (date) {
+        today -> "Today"
+        today.minusDays(1) -> "Yesterday"
+        else -> date.format(DateTimeFormatter.ofPattern("EEE, MMM d", Locale.getDefault()))
     }
 }
 

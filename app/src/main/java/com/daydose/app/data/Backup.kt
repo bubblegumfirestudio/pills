@@ -25,7 +25,7 @@ object Backup {
                     put("id", m.id); put("name", m.name); put("strength", m.strength); put("dose", m.dose)
                     put("instructions", m.instructions); put("shape", m.shape.name); put("color", m.color)
                     put("frequency", m.frequency.name); put("times", m.times); put("daysMask", m.daysMask)
-                    put("intervalDays", m.intervalDays); put("startEpochDay", m.startEpochDay); put("active", m.active)
+                    put("intervalDays", m.intervalDays); put("startEpochDay", m.startEpochDay); put("active", m.active); put("scheduleSince", m.scheduleSince)
                     put("trackRefills", m.trackRefills); put("stock", m.stock); put("unitsPerDose", m.unitsPerDose)
                     put("refillWarnDays", m.refillWarnDays); put("alertStyle", m.alertStyle.name); put("createdAt", m.createdAt)
                     put("pillPhoto", m.pillPhoto); put("boxPhoto", m.boxPhoto)
@@ -100,6 +100,7 @@ object Backup {
                 daysMask = o.optInt("daysMask", 0b1111111),
                 intervalDays = o.optInt("intervalDays", 1),
                 startEpochDay = o.getLong("startEpochDay"),
+                scheduleSince = o.optLong("scheduleSince", 0L),
                 active = o.optBoolean("active", true),
                 trackRefills = o.optBoolean("trackRefills", false),
                 stock = o.optInt("stock", 0),

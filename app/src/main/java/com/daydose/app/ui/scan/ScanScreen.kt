@@ -424,11 +424,13 @@ private fun Review(
         val med = buildMed(into)
         scope.launch {
             val saved = if (into == null) {
-                med.copy(id = c.db.medicationDao().insert(med))
+                med.copy(id = c.doses.saveMedication(null, med))
             } else {
                 if (into.boxPhoto.isNotBlank() && into.boxPhoto != med.boxPhoto) PhotoStore.delete(context, into.boxPhoto)
-                c.db.medicationDao().update(med)
-                med
+                // Goes through the repository so a changed schedule keeps the old doses in history.
+                val updated = med.copy(scheduleSince = into.scheduleSince)
+                c.doses.saveMedication(into, updated)
+                c.db.medicationDao().get(updated.id) ?: updated
             }
             c.scheduler.rescheduleAll()
             onSaved(saved, into != null)
