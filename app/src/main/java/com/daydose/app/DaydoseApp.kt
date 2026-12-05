@@ -2,6 +2,7 @@ package com.daydose.app
 
 import android.app.Application
 import android.content.Context
+import com.daydose.app.data.PhotoStore
 import com.daydose.app.reminders.Notifications
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -20,6 +21,11 @@ class DaydoseApp : Application() {
         container = AppContainer(this)
         Notifications.createChannels(this)
         appScope.launch { container.scheduler.rescheduleAll() }
+        appScope.launch {
+            // Clear out photos left behind by a cancelled camera shot or an unsaved form.
+            val keep = container.db.backupDao().allMedications().flatMap { listOf(it.pillPhoto, it.boxPhoto) }.filter { it.isNotBlank() }.toSet()
+            PhotoStore.cleanUp(this@DaydoseApp, keep)
+        }
         container.billing.start()
     }
 }

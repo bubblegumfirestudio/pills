@@ -59,6 +59,12 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.daydose.app.container
+import com.daydose.app.data.ContactKind
+import com.daydose.app.data.PhotoStore
+import com.daydose.app.ui.care.ContactChooserRow
+import com.daydose.app.ui.care.ContactPickerDialog
+import com.daydose.app.ui.components.rememberPhotoViewer
+import androidx.compose.runtime.collectAsState
 import com.daydose.app.data.Frequency
 import com.daydose.app.data.Medication
 import com.daydose.app.data.PillShape
@@ -107,6 +113,13 @@ fun EditMedScreen(medId: Long, onDone: () -> Unit) {
     var editingTime by remember { mutableStateOf<Int?>(null) } // index, or -1 for new
     var confirmDelete by remember { mutableStateOf(false) }
     var nameFocused by remember { mutableStateOf(false) }
+    var pillPhoto by remember { mutableStateOf("") }
+    var boxPhoto by remember { mutableStateOf("") }
+    var pharmacyId by remember { mutableStateOf<Long?>(null) }
+    var doctorId by remember { mutableStateOf<Long?>(null) }
+    var picking by remember { mutableStateOf<ContactKind?>(null) }
+    val contacts by remember { c.db.careDao().observeContacts() }.collectAsState(initial = emptyList())
+    val viewer = rememberPhotoViewer()
 
     LaunchedEffect(medId) {
         if (medId != 0L) {
@@ -118,6 +131,7 @@ fun EditMedScreen(medId: Long, onDone: () -> Unit) {
                 daysMask = m.daysMask; interval = m.intervalDays.coerceAtLeast(2)
                 trackRefills = m.trackRefills; stock = if (m.trackRefills) m.stock.toString() else ""
                 unitsPerDose = m.unitsPerDose.toString(); active = m.active; alertStyle = m.alertStyle
+                pillPhoto = m.pillPhoto; boxPhoto = m.boxPhoto; pharmacyId = m.pharmacyId; doctorId = m.doctorId
             }
             loaded = true
         }
@@ -151,8 +165,17 @@ fun EditMedScreen(medId: Long, onDone: () -> Unit) {
             refillWarnDays = original?.refillWarnDays ?: 7,
             alertStyle = alertStyle,
             createdAt = original?.createdAt ?: System.currentTimeMillis(),
+            pillPhoto = pillPhoto,
+            boxPhoto = boxPhoto,
+            pharmacyId = pharmacyId,
+            doctorId = doctorId,
         )
         scope.launch {
+            // Photos that were replaced or removed are deleted once the change is saved.
+            original?.let { o ->
+                listOf(o.pillPhoto, o.boxPhoto).filter { it.isNotBlank() && it != pillPhoto && it != boxPhoto }
+                    .forEach { PhotoStore.delete(context, it) }
+            }
             if (med.id == 0L) c.db.medicationDao().insert(med) else c.db.medicationDao().update(med)
             c.scheduler.rescheduleAll()
             onDone()
@@ -198,9 +221,22 @@ fun EditMedScreen(medId: Long, onDone: () -> Unit) {
                 }
             }
 
+            // Photos
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                SectionLabel("Photos (optional)")
+                Text(
+                    "A photo of the pill and of the bottle label shows on every reminder, so you always know which one to take.",
+                    style = MaterialTheme.typography.bodySmall, color = Day.colors.muted,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    PhotoSlot("The pill", pillPhoto, { pillPhoto = it }, { viewer.show(pillPhoto, "The pill") }, Modifier.weight(1f))
+                    PhotoSlot("Bottle or box label", boxPhoto, { boxPhoto = it }, { viewer.show(boxPhoto, "Bottle or box label") }, Modifier.weight(1f))
+                }
+            }
+
             // Looks like
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                SectionLabel("Looks like")
+                SectionLabel(if (pillPhoto.isBlank()) "Looks like" else "Icon (used where a photo doesn't fit)")
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     PillShape.entries.forEach { s ->
                         val selected = s == shape
@@ -329,6 +365,13 @@ fun EditMedScreen(medId: Long, onDone: () -> Unit) {
                 Field("Note (optional)", instructions, { instructions = it }, placeholder = "e.g. take with a full glass of water")
             }
 
+            // Doctor and pharmacy
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                SectionLabel("Doctor and pharmacy (optional)")
+                ContactChooserRow(ContactKind.DOCTOR, "Prescribed by", contacts.firstOrNull { it.id == doctorId }) { picking = ContactKind.DOCTOR }
+                ContactChooserRow(ContactKind.PHARMACY, "Filled at", contacts.firstOrNull { it.id == pharmacyId }) { picking = ContactKind.PHARMACY }
+            }
+
             // Refills
             Column(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Day.colors.card).padding(16.dp),
@@ -386,6 +429,23 @@ fun EditMedScreen(medId: Long, onDone: () -> Unit) {
         )
     }
 
+    picking?.let { kind ->
+        ContactPickerDialog(
+            kind = kind,
+            contacts = contacts,
+            selectedId = if (kind == ContactKind.DOCTOR) doctorId else pharmacyId,
+            onPick = { id -> if (kind == ContactKind.DOCTOR) doctorId = id else pharmacyId = id; picking = null },
+            onAdd = { new ->
+                scope.launch {
+                    val id = c.db.careDao().insertContact(new)
+                    if (kind == ContactKind.DOCTOR) doctorId = id else pharmacyId = id
+                    picking = null
+                }
+            },
+            onDismiss = { picking = null },
+        )
+    }
+
     if (confirmDelete) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
@@ -396,6 +456,7 @@ fun EditMedScreen(medId: Long, onDone: () -> Unit) {
                     val m = original ?: return@TextButton
                     scope.launch {
                         c.db.medicationDao().delete(m)
+                        listOf(m.pillPhoto, m.boxPhoto).forEach { PhotoStore.delete(context, it) }
                         c.scheduler.rescheduleAll()
                         confirmDelete = false
                         onDone()

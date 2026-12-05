@@ -1,5 +1,7 @@
 package com.daydose.app.data
 
+import android.content.Context
+import android.util.Base64
 import androidx.room.withTransaction
 import org.json.JSONArray
 import org.json.JSONObject
@@ -7,11 +9,12 @@ import org.json.JSONObject
 /** Plain JSON backup of everything Daydose stores, so data is never locked in. */
 object Backup {
     private const val FORMAT = "daydose-backup"
-    private const val VERSION = 1
+    private const val VERSION = 2
 
-    data class Summary(val medications: Int, val doses: Int, val readings: Int)
+    data class Summary(val medications: Int, val doses: Int, val readings: Int, val appointments: Int = 0, val contacts: Int = 0)
 
-    suspend fun export(db: AppDatabase): String {
+    suspend fun export(context: Context, db: AppDatabase): String {
+        val photoNames = mutableSetOf<String>()
         val root = JSONObject()
         root.put("format", FORMAT)
         root.put("version", VERSION)
@@ -25,6 +28,10 @@ object Backup {
                     put("intervalDays", m.intervalDays); put("startEpochDay", m.startEpochDay); put("active", m.active)
                     put("trackRefills", m.trackRefills); put("stock", m.stock); put("unitsPerDose", m.unitsPerDose)
                     put("refillWarnDays", m.refillWarnDays); put("alertStyle", m.alertStyle.name); put("createdAt", m.createdAt)
+                    put("pillPhoto", m.pillPhoto); put("boxPhoto", m.boxPhoto)
+                    m.pharmacyId?.let { put("pharmacyId", it) }
+                    m.doctorId?.let { put("doctorId", it) }
+                    photoNames += listOf(m.pillPhoto, m.boxPhoto).filter { it.isNotBlank() }
                 })
             }
         })
@@ -43,6 +50,29 @@ object Backup {
                     if (r.pulse != null) put("pulse", r.pulse)
                     put("takenAt", r.takenAt); put("note", r.note)
                 })
+            }
+        })
+        root.put("contacts", JSONArray().apply {
+            db.backupDao().allContacts().forEach { c ->
+                put(JSONObject().apply {
+                    put("id", c.id); put("kind", c.kind.name); put("name", c.name)
+                    put("phone", c.phone); put("address", c.address); put("note", c.note)
+                })
+            }
+        })
+        root.put("appointments", JSONArray().apply {
+            db.backupDao().allAppointments().forEach { a ->
+                put(JSONObject().apply {
+                    put("title", a.title); a.doctorId?.let { put("doctorId", it) }; put("startsAt", a.startsAt)
+                    put("location", a.location); put("note", a.note)
+                    put("remindDayBefore", a.remindDayBefore); put("remindHourBefore", a.remindHourBefore)
+                })
+            }
+        })
+        // Photos go inside the file so one backup restores everything on a new phone.
+        root.put("photos", JSONObject().apply {
+            photoNames.forEach { name ->
+                PhotoStore.readBytes(context, name)?.let { put(name, Base64.encodeToString(it, Base64.NO_WRAP)) }
             }
         })
         return root.toString(2)
@@ -76,6 +106,10 @@ object Backup {
                 refillWarnDays = o.optInt("refillWarnDays", 7),
                 alertStyle = enumOr(o.optString("alertStyle"), AlertStyle.FULL_SCREEN),
                 createdAt = o.optLong("createdAt", System.currentTimeMillis()),
+                pillPhoto = safeName(o.optString("pillPhoto")),
+                boxPhoto = safeName(o.optString("boxPhoto")),
+                pharmacyId = if (o.has("pharmacyId")) o.getLong("pharmacyId") else null,
+                doctorId = if (o.has("doctorId")) o.getLong("doctorId") else null,
             )
         }
         val ids = medList.map { it.id }.toSet()
@@ -100,22 +134,78 @@ object Backup {
                 note = o.optString("note"),
             )
         }
-        return Parsed(medList, doseList, bpList)
+        val cs = root.optJSONArray("contacts") ?: JSONArray()
+        val contactList = (0 until cs.length()).map { i ->
+            val o = cs.getJSONObject(i)
+            Contact(
+                id = o.getLong("id"),
+                kind = enumOr(o.optString("kind"), ContactKind.DOCTOR),
+                name = o.optString("name"),
+                phone = o.optString("phone"),
+                address = o.optString("address"),
+                note = o.optString("note"),
+            )
+        }
+        val contactIds = contactList.map { it.id }.toSet()
+        val ap = root.optJSONArray("appointments") ?: JSONArray()
+        val apptList = (0 until ap.length()).map { i ->
+            val o = ap.getJSONObject(i)
+            Appointment(
+                title = o.optString("title"),
+                doctorId = if (o.has("doctorId")) o.getLong("doctorId").takeIf { it in contactIds } else null,
+                startsAt = o.getLong("startsAt"),
+                location = o.optString("location"),
+                note = o.optString("note"),
+                remindDayBefore = o.optBoolean("remindDayBefore", true),
+                remindHourBefore = o.optBoolean("remindHourBefore", true),
+            )
+        }
+        val ph = root.optJSONObject("photos") ?: JSONObject()
+        val photos = ph.keys().asSequence().map { safeName(it) }.filter { it.isNotBlank() }
+            .associateWith { ph.getString(it) }
+        val fixedMeds = medList.map { m ->
+            m.copy(
+                pharmacyId = m.pharmacyId?.takeIf { it in contactIds },
+                doctorId = m.doctorId?.takeIf { it in contactIds },
+                pillPhoto = m.pillPhoto.takeIf { it in photos } ?: "",
+                boxPhoto = m.boxPhoto.takeIf { it in photos } ?: "",
+            )
+        }
+        return Parsed(fixedMeds, doseList, bpList, contactList, apptList, photos)
     }
 
-    data class Parsed(val medications: List<Medication>, val doses: List<DoseLog>, val readings: List<BpReading>) {
-        val summary get() = Summary(medications.size, doses.size, readings.size)
+    data class Parsed(
+        val medications: List<Medication>,
+        val doses: List<DoseLog>,
+        val readings: List<BpReading>,
+        val contacts: List<Contact> = emptyList(),
+        val appointments: List<Appointment> = emptyList(),
+        /** File name to base64 JPEG. */
+        val photos: Map<String, String> = emptyMap(),
+    ) {
+        val summary get() = Summary(medications.size, doses.size, readings.size, appointments.size, contacts.size)
     }
+
+    /** Photo names are plain file names; anything with a path is ignored. */
+    private fun safeName(name: String): String =
+        name.takeIf { it.isNotBlank() && !it.contains('/') && !it.contains('\\') && !it.startsWith(".") } ?: ""
 
     /** Replaces everything on the phone with the backup's contents. */
-    suspend fun restore(db: AppDatabase, data: Parsed) {
+    suspend fun restore(context: Context, db: AppDatabase, data: Parsed) {
+        // Write photos first; if that fails nothing in the database has changed.
+        data.photos.forEach { (name, b64) -> PhotoStore.writeBytes(context, name, Base64.decode(b64, Base64.DEFAULT)) }
         db.withTransaction {
             val dao = db.backupDao()
             dao.clearDoses(); dao.clearMedications(); dao.clearReadings()
+            dao.clearAppointments(); dao.clearContacts()
+            dao.insertContacts(data.contacts)
             dao.insertMedications(data.medications)
             dao.insertDoses(data.doses)
             dao.insertReadings(data.readings)
+            dao.insertAppointments(data.appointments)
         }
+        val keep = data.medications.flatMap { listOf(it.pillPhoto, it.boxPhoto) }.filter { it.isNotBlank() }.toSet()
+        PhotoStore.cleanUp(context, keep)
     }
 
     private inline fun <reified T : Enum<T>> enumOr(name: String, fallback: T): T =

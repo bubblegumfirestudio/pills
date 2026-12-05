@@ -51,6 +51,34 @@ class ReminderScheduler(
         val t = target
         if (t == null) alarmManager.cancel(pi) else setAlarm(t, pi)
         checkRefills()
+        scheduleCare()
+    }
+
+    private val carePrefs = context.getSharedPreferences("care_alarms", Context.MODE_PRIVATE)
+
+    /** When appointment reminders were last handled, so two reminders at the same moment both fire. */
+    var lastCareCheck: Long
+        get() = carePrefs.getLong("last_check", 0L).takeIf { it > 0 } ?: System.currentTimeMillis().also { lastCareCheck = it }
+        set(v) { carePrefs.edit().putLong("last_check", v).apply() }
+
+    /** Arms the next appointment reminder and the next blood pressure reminder. */
+    suspend fun scheduleCare() {
+        val now = System.currentTimeMillis()
+        val appts = db.careDao().appointmentsFrom(now - CareReminders.HOUR)
+        val nextAppt = CareReminders.reminderTimes(appts).map { it.first }.filter { it > lastCareCheck.coerceAtLeast(now - CareReminders.MISSED_WINDOW) }.minOrNull()
+        val apptPi = CareReminderReceiver.pending(context, CareReminderReceiver.ACTION_APPOINTMENT)
+        if (nextAppt == null) alarmManager.cancel(apptPi) else setExact(nextAppt, apptPi)
+
+        val s = settings.current
+        val bpPi = CareReminderReceiver.pending(context, CareReminderReceiver.ACTION_BP)
+        val nextBp = if (s.bpRemindersOn) CareReminders.nextDailyTime(s.bpTimes, now, ZoneId.systemDefault()) else null
+        if (nextBp == null) alarmManager.cancel(bpPi) else setExact(nextBp, bpPi)
+    }
+
+    /** Exact but without the alarm-clock icon; these are gentle reminders, not dose alarms. */
+    private fun setExact(at: Long, pi: PendingIntent) {
+        if (canScheduleExact()) alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
+        else alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
     }
 
     fun scheduleSnooze(scheduledAt: Long) {
@@ -99,7 +127,8 @@ class ReminderScheduler(
             if (!Schedule.needsRefill(med)) continue
             val key = "med_${med.id}"
             if (refillPrefs.getLong(key, -1) == today) continue
-            Notifications.showRefill(context, med, Schedule.daysOfSupply(med) ?: 0)
+            val pharmacy = med.pharmacyId?.let { db.careDao().contact(it) }
+            Notifications.showRefill(context, med, Schedule.daysOfSupply(med) ?: 0, pharmacy)
             refillPrefs.edit().putLong(key, today).apply()
         }
     }

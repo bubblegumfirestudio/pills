@@ -19,7 +19,11 @@ import com.daydose.app.MainActivity
 import com.daydose.app.R
 import com.daydose.app.container
 import com.daydose.app.data.AlertStyle
+import com.daydose.app.data.Appointment
+import com.daydose.app.data.Contact
 import com.daydose.app.data.Medication
+import com.daydose.app.data.PhotoStore
+import com.daydose.app.util.DeepLink
 import com.daydose.app.util.formatTime
 
 object Notifications {
@@ -27,6 +31,8 @@ object Notifications {
     private const val CHANNEL_SOUND_PREFIX = "dose_sound_v"
     const val CHANNEL_SILENT = "dose_silent"
     const val CHANNEL_REFILLS = "refills"
+    const val CHANNEL_APPOINTMENTS = "appointments"
+    const val CHANNEL_BP = "bp_reminders"
     private const val TEST_ID = 42
 
     private fun alarmChannelId(context: Context) = CHANNEL_ALARM_PREFIX + context.container.settings.channelVersion
@@ -72,8 +78,14 @@ object Notifications {
         val refills = NotificationChannel(CHANNEL_REFILLS, "Refill reminders", NotificationManager.IMPORTANCE_DEFAULT).apply {
             description = "Lets you know when a medication is running low"
         }
-        nm.createNotificationChannels(listOf(alarm, withSound, silent, refills))
-        val keep = setOf(alarm.id, withSound.id, silent.id, refills.id)
+        val appointments = NotificationChannel(CHANNEL_APPOINTMENTS, "Appointment reminders", NotificationManager.IMPORTANCE_HIGH).apply {
+            description = "Reminders the day before and an hour before a doctor's appointment"
+        }
+        val bp = NotificationChannel(CHANNEL_BP, "Blood pressure reminders", NotificationManager.IMPORTANCE_DEFAULT).apply {
+            description = "Reminders to check your blood pressure, if you turn them on"
+        }
+        nm.createNotificationChannels(listOf(alarm, withSound, silent, refills, appointments, bp))
+        val keep = setOf(alarm.id, withSound.id, silent.id, refills.id, appointments.id, bp.id)
         nm.notificationChannels
             .filter { it.id !in keep && (it.id.startsWith(CHANNEL_ALARM_PREFIX) || it.id.startsWith(CHANNEL_SOUND_PREFIX) || it.id == "doses") }
             .forEach { nm.deleteNotificationChannel(it.id) }
@@ -123,6 +135,10 @@ object Notifications {
             .addAction(0, "Taken", ReminderActionReceiver.pending(context, ReminderActionReceiver.ACTION_TAKE, scheduledAt))
             .addAction(0, "Snooze $snooze min", ReminderActionReceiver.pending(context, ReminderActionReceiver.ACTION_SNOOZE, scheduledAt))
             .addAction(0, "Skip", ReminderActionReceiver.pending(context, ReminderActionReceiver.ACTION_SKIP, scheduledAt))
+
+        meds.firstOrNull { it.pillPhoto.isNotBlank() }?.let { med ->
+            PhotoStore.loadThumb(context, med.pillPhoto, 256)?.let { builder.setLargeIcon(it) }
+        }
 
         if (style == AlertStyle.FULL_SCREEN) {
             val fullScreen = PendingIntent.getActivity(
@@ -203,7 +219,7 @@ object Notifications {
         }
     }
 
-    fun showRefill(context: Context, med: Medication, daysLeft: Int) {
+    fun showRefill(context: Context, med: Medication, daysLeft: Int, pharmacy: Contact? = null) {
         if (!canPost(context)) return
         createChannels(context)
         val open = PendingIntent.getActivity(
@@ -211,16 +227,98 @@ object Notifications {
             Intent(context, MainActivity::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        val n = NotificationCompat.Builder(context, CHANNEL_REFILLS)
+        val base = if (daysLeft <= 0) "You're out. Time to refill." else "About $daysLeft days left. Time to order a refill."
+        val text = if (pharmacy != null) "$base Call ${pharmacy.name}." else base
+        val builder = NotificationCompat.Builder(context, CHANNEL_REFILLS)
             .setSmallIcon(R.drawable.ic_stat_pill)
             .setContentTitle("${med.name} is running low")
-            .setContentText(if (daysLeft <= 0) "You're out. Time to refill." else "About $daysLeft days left. Time to order a refill.")
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setColor(0xFF0E6F68.toInt())
             .setContentIntent(open)
             .setAutoCancel(true)
-            .build()
+        if (pharmacy != null && pharmacy.phone.isNotBlank()) {
+            val dial = PendingIntent.getActivity(
+                context, 2_000_000 + med.id.toInt(),
+                Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + Uri.encode(pharmacy.phone))),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+            builder.addAction(0, "Call pharmacy", dial)
+        }
+        val n = builder.build()
         try {
             NotificationManagerCompat.from(context).notify(1_000_000_000 + med.id.toInt(), n)
+        } catch (_: SecurityException) {}
+    }
+
+    fun showAppointment(context: Context, appt: Appointment, doctor: Contact?, kind: CareReminders.Kind) {
+        if (!canPost(context)) return
+        createChannels(context)
+        val time = formatTime(context, appt.startsAt)
+        val title = when (kind) {
+            CareReminders.Kind.DAY_BEFORE -> "Tomorrow at $time: ${appt.title}"
+            CareReminders.Kind.HOUR_BEFORE -> "In 1 hour: ${appt.title}"
+        }
+        val text = listOfNotNull(
+            doctor?.name,
+            appt.location.ifBlank { doctor?.address }?.takeIf { it.isNotBlank() },
+            appt.note.takeIf { it.isNotBlank() },
+        ).joinToString(" · ").ifBlank { "Appointment at $time" }
+        val open = PendingIntent.getActivity(
+            context, 7,
+            DeepLink.intent(context, DeepLink.CARE),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val builder = NotificationCompat.Builder(context, CHANNEL_APPOINTMENTS)
+            .setSmallIcon(R.drawable.ic_stat_pill)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setCategory(NotificationCompat.CATEGORY_EVENT)
+            .setColor(0xFF0E6F68.toInt())
+            .setContentIntent(open)
+            .setAutoCancel(true)
+        val place = appt.location.ifBlank { doctor?.address ?: "" }
+        if (place.isNotBlank()) {
+            val map = PendingIntent.getActivity(
+                context, 3_000_000 + appt.id.toInt(),
+                Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=" + Uri.encode(place))),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+            builder.addAction(0, "Directions", map)
+        }
+        if (doctor != null && doctor.phone.isNotBlank()) {
+            val dial = PendingIntent.getActivity(
+                context, 4_000_000 + appt.id.toInt(),
+                Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + Uri.encode(doctor.phone))),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+            builder.addAction(0, "Call", dial)
+        }
+        try {
+            NotificationManagerCompat.from(context).notify(1_500_000_000 + appt.id.toInt() * 2 + kind.ordinal, builder.build())
+        } catch (_: SecurityException) {}
+    }
+
+    fun showBpReminder(context: Context) {
+        if (!canPost(context)) return
+        createChannels(context)
+        val open = PendingIntent.getActivity(
+            context, 8,
+            DeepLink.intent(context, DeepLink.BP_TIMER),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val n = NotificationCompat.Builder(context, CHANNEL_BP)
+            .setSmallIcon(R.drawable.ic_stat_pill)
+            .setContentTitle("Time to check your blood pressure")
+            .setContentText("Tap to start a 5-minute rest timer first.")
+            .setColor(0xFF0E6F68.toInt())
+            .setContentIntent(open)
+            .addAction(0, "Start rest timer", open)
+            .setAutoCancel(true)
+            .build()
+        try {
+            NotificationManagerCompat.from(context).notify(1_400_000_000, n)
         } catch (_: SecurityException) {}
     }
 

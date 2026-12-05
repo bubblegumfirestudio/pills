@@ -25,6 +25,14 @@ data class AppSettings(
     val soundName: String = "Default alarm",
     val adsRemoved: Boolean = false,
     val reminderCheckSeen: Boolean = false,
+    /** Bigger text and a simpler layout for people who find phones hard to use. */
+    val easyMode: Boolean = false,
+    val onboardingDone: Boolean = false,
+    /** Ids of the one-time help tips that were dismissed. */
+    val tipsSeen: Set<String> = emptySet(),
+    val bpRemindersOn: Boolean = false,
+    /** Minutes after midnight for blood pressure reminders. */
+    val bpTimes: List<Int> = listOf(480, 1200),
 )
 
 /** Small synchronous settings store. SharedPreferences is enough for a handful of values. */
@@ -48,6 +56,12 @@ class SettingsStore(context: Context) {
         soundName = prefs.getString("sound_name", null) ?: "Default alarm",
         adsRemoved = prefs.getBoolean("ads_removed", false),
         reminderCheckSeen = prefs.getBoolean("reminder_check_seen", false),
+        easyMode = prefs.getBoolean("easy_mode", false),
+        onboardingDone = prefs.getBoolean("onboarding_done", false),
+        tipsSeen = prefs.getStringSet("tips_seen", null)?.toSet() ?: emptySet(),
+        bpRemindersOn = prefs.getBoolean("bp_reminders", false),
+        bpTimes = (prefs.getString("bp_times", null) ?: "480,1200")
+            .split(',').mapNotNull { it.trim().toIntOrNull() }.filter { it in 0 until 1440 }.distinct().sorted(),
     )
 
     fun update(transform: (AppSettings) -> AppSettings) {
@@ -64,6 +78,11 @@ class SettingsStore(context: Context) {
             .putString("sound_name", new.soundName)
             .putBoolean("ads_removed", new.adsRemoved)
             .putBoolean("reminder_check_seen", new.reminderCheckSeen)
+            .putBoolean("easy_mode", new.easyMode)
+            .putBoolean("onboarding_done", new.onboardingDone)
+            .putStringSet("tips_seen", new.tipsSeen)
+            .putBoolean("bp_reminders", new.bpRemindersOn)
+            .putString("bp_times", new.bpTimes.joinToString(","))
             .apply {
                 if (old.soundUri != new.soundUri) putInt("channel_version", channelVersion + 1)
             }

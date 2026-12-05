@@ -62,6 +62,11 @@ import com.daydose.app.data.BpCategory
 import com.daydose.app.data.BpReading
 import com.daydose.app.ui.components.BigButton
 import com.daydose.app.ui.components.DayCard
+import com.daydose.app.ui.components.TipCard
+import com.daydose.app.util.DeepLink
+import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.runtime.LaunchedEffect
 import com.daydose.app.ui.theme.Day
 import com.daydose.app.util.formatTime
 import kotlinx.coroutines.launch
@@ -89,7 +94,12 @@ fun HealthScreen() {
     var adding by remember { mutableStateOf(false) }
     var range by remember { mutableIntStateOf(7) }
     var toDelete by remember { mutableStateOf<BpReading?>(null) }
+    var timer by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val startTimer by DeepLink.startBpTimer.collectAsState()
+    LaunchedEffect(startTimer) {
+        if (startTimer) { timer = true; DeepLink.startBpTimer.value = false }
+    }
 
     LazyColumn(
         Modifier.fillMaxSize(),
@@ -102,14 +112,32 @@ fun HealthScreen() {
                 Text("Log readings and spot trends to share with your doctor.", style = MaterialTheme.typography.bodyMedium, color = Day.colors.muted)
             }
         }
+        item {
+            TipCard(
+                "health",
+                "How to log your blood pressure",
+                "Take your reading with your cuff, then tap Add reading and type the two numbers. Tap Rest timer first if you'd like a 5-minute countdown to sit quietly before measuring.",
+            )
+        }
         val latest = readings.firstOrNull()
         item { LatestCard(latest) }
         if (readings.size >= 2) {
             item { TrendCard(readings, range) { range = it } }
         }
         item {
-            BigButton("Add reading", { adding = true }, leading = { Icon(Icons.Rounded.Add, contentDescription = null) })
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                BigButton("Add reading", { adding = true }, leading = { Icon(Icons.Rounded.Add, contentDescription = null) })
+                OutlinedButton(
+                    onClick = { timer = true },
+                    shape = RoundedCornerShape(28.dp),
+                    modifier = Modifier.fillMaxWidth().height(52.dp),
+                ) {
+                    Icon(Icons.Rounded.Timer, contentDescription = null, tint = Day.colors.accent)
+                    Text("  5-minute rest timer", color = Day.colors.ink, style = MaterialTheme.typography.titleSmall)
+                }
+            }
         }
+        item { BpReminderCard() }
         if (readings.isNotEmpty()) {
             item { Text("All readings", style = MaterialTheme.typography.titleMedium, color = Day.colors.ink, modifier = Modifier.padding(top = 8.dp)) }
             items(readings, key = { it.id }) { r -> ReadingRow(r) { toDelete = r } }
@@ -126,6 +154,13 @@ fun HealthScreen() {
                 }
             })
         }
+    }
+
+    if (timer) {
+        RestTimerDialog(
+            onDismiss = { timer = false },
+            onReady = { timer = false; adding = true },
+        )
     }
 
     toDelete?.let { r ->

@@ -52,7 +52,8 @@ import com.daydose.app.appScope
 import com.daydose.app.container
 import com.daydose.app.data.Medication
 import com.daydose.app.data.Schedule
-import com.daydose.app.ui.components.PillIcon
+import com.daydose.app.ui.components.MedImage
+import com.daydose.app.ui.components.PhotoThumb
 import com.daydose.app.ui.theme.DaydoseTheme
 import com.daydose.app.ui.theme.Inter
 import com.daydose.app.ui.theme.Manrope
@@ -92,14 +93,14 @@ class AlarmActivity : ComponentActivity() {
         if (test) {
             val dismiss = { Notifications.cancel(applicationContext, 42); finish() }
             setContent {
-                DaydoseTheme(darkTheme = true) {
+                DaydoseTheme(darkTheme = true, easyMode = container.settings.current.easyMode) {
                     AlarmContent(at = at, test = true, onTake = dismiss, onSnooze = dismiss, onSkip = dismiss, onNothingPending = dismiss)
                 }
             }
             return
         }
         setContent {
-            DaydoseTheme(darkTheme = true) {
+            DaydoseTheme(darkTheme = true, easyMode = container.settings.current.easyMode) {
                 AlarmContent(
                     at = at,
                     test = false,
@@ -148,7 +149,7 @@ private fun AlarmContent(at: Long, test: Boolean, onTake: () -> Unit, onSnooze: 
             ) {
                 Box(Modifier.size(120.dp).clip(CircleShape).background(Color(0xFF0F2539)), contentAlignment = Alignment.Center) {
                     val first = meds?.firstOrNull()
-                    if (first != null) PillIcon(first.shape, first.color, size = 92.dp, onDark = true)
+                    if (first != null) MedImage(first, size = 104.dp, onDark = true)
                 }
             }
             Spacer(Modifier.height(20.dp))
@@ -169,7 +170,7 @@ private fun AlarmContent(at: Long, test: Boolean, onTake: () -> Unit, onSnooze: 
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        PillIcon(med.shape, med.color, size = 44.dp, onDark = true)
+                        MedImage(med, size = 56.dp, onDark = true)
                         Column {
                             Text(med.displayName, color = Color.White, fontFamily = Manrope, fontWeight = FontWeight.Bold, fontSize = 18.sp)
                             Text(
@@ -177,6 +178,9 @@ private fun AlarmContent(at: Long, test: Boolean, onTake: () -> Unit, onSnooze: 
                                 color = muted, fontFamily = Inter, fontSize = 14.sp,
                             )
                         }
+                    }
+                    if (med.boxPhoto.isNotBlank()) {
+                        PhotoThumb(med.boxPhoto, 96.dp)
                     }
                     val days = Schedule.daysOfSupply(med)
                     if (days != null) {

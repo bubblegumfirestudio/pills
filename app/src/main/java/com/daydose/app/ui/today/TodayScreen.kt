@@ -80,6 +80,15 @@ import com.daydose.app.reminders.Notifications
 import com.daydose.app.ui.components.Banner
 import com.daydose.app.ui.components.BigButton
 import com.daydose.app.ui.components.PillIcon
+import com.daydose.app.ui.components.MedImage
+import com.daydose.app.ui.components.PhotoThumb
+import com.daydose.app.ui.components.rememberPhotoViewer
+import com.daydose.app.ui.care.AppointmentCard
+import com.daydose.app.ui.care.dial
+import androidx.compose.material.icons.rounded.HelpOutline
+import androidx.compose.material.icons.rounded.Event
+import androidx.compose.material.icons.rounded.MedicalServices
+import androidx.compose.material.icons.rounded.Medication
 import com.daydose.app.ui.components.ProgressRing
 import com.daydose.app.ui.theme.Day
 import com.daydose.app.ui.theme.Manrope
@@ -95,10 +104,21 @@ import java.time.format.TextStyle
 import java.util.Locale
 
 @Composable
-fun TodayScreen(onAddMed: () -> Unit, onOpenSettings: () -> Unit, vm: TodayViewModel = viewModel()) {
+fun TodayScreen(
+    onAddMed: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onAddAppointment: (Long) -> Unit,
+    onOpenAppointment: (Long) -> Unit,
+    onOpenCare: () -> Unit,
+    onOpenTour: () -> Unit,
+    vm: TodayViewModel = viewModel(),
+) {
     val state by vm.state.collectAsStateWithLifecycle()
     var sheetFor by remember { mutableStateOf<DoseItem?>(null) }
+    var addMenu by remember { mutableStateOf(false) }
     val today = LocalDate.now()
+    val easy = Day.easy
+    val context = LocalContext.current
 
     Box(Modifier.fillMaxSize()) {
         LazyColumn(
@@ -106,19 +126,43 @@ fun TodayScreen(onAddMed: () -> Unit, onOpenSettings: () -> Unit, vm: TodayViewM
             contentPadding = PaddingValues(start = 22.dp, end = 22.dp, top = 20.dp, bottom = 120.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            item { Header(state.date, onOpenSettings) }
+            item { Header(state.date, onOpenSettings, onOpenTour) }
             item { PermissionBanners(onOpenSettings) }
             if (!state.loading && !state.hasMeds) {
                 item { EmptyState(onAddMed) }
             } else {
                 item { HeroCard(state, isToday = state.date == today) }
-                item { WeekStrip(state, onSelect = vm::select, onShift = vm::shiftWeek) }
+                if (!easy) {
+                    item { WeekStrip(state, onSelect = vm::select, onShift = vm::shiftWeek) }
+                } else if (state.date != today) {
+                    item { BigButton("Back to today", { vm.select(today) }) }
+                }
                 state.refills.forEach { (med, days) ->
                     item(key = "refill_${med.id}") {
+                        val pharmacy = med.pharmacyId?.let { state.care.contacts[it] }
                         Banner(
-                            text = if (days <= 0) "${med.name}: you're out. Time to refill." else "${med.name}: $days days left. Time to order a refill.",
-                            actionLabel = null, onAction = null,
+                            text = (if (days <= 0) "${med.name}: you're out. Time to refill." else "${med.name}: $days days left. Time to order a refill.") +
+                                (pharmacy?.let { " Call ${it.name}." } ?: ""),
+                            actionLabel = if (pharmacy != null && pharmacy.phone.isNotBlank()) "Call" else null,
+                            onAction = pharmacy?.let { p -> { dial(context, p.phone) } },
                         )
+                    }
+                }
+                if (state.care.dayAppointments.isNotEmpty()) {
+                    item { Text("Appointments", style = MaterialTheme.typography.titleSmall, color = Day.colors.ink) }
+                    state.care.dayAppointments.forEach { a ->
+                        item(key = "appt_${a.id}") {
+                            AppointmentCard(a, a.doctorId?.let { state.care.contacts[it] }, showDay = false) { onOpenAppointment(a.id) }
+                        }
+                    }
+                } else if (state.date == today) {
+                    state.care.upcoming?.let { a ->
+                        item(key = "upcoming_${a.id}") {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("Coming up", style = MaterialTheme.typography.titleSmall, color = Day.colors.ink)
+                                AppointmentCard(a, a.doctorId?.let { state.care.contacts[it] }) { onOpenAppointment(a.id) }
+                            }
+                        }
                     }
                 }
                 val scheduled = state.items.filter { it.med.frequency != com.daydose.app.data.Frequency.AS_NEEDED }
@@ -143,17 +187,26 @@ fun TodayScreen(onAddMed: () -> Unit, onOpenSettings: () -> Unit, vm: TodayViewM
 
         if (state.hasMeds) {
             Surface(
-                onClick = onAddMed,
+                onClick = { addMenu = true },
                 shape = RoundedCornerShape(20.dp),
                 color = Day.colors.accent,
                 shadowElevation = 8.dp,
                 modifier = Modifier.align(Alignment.BottomEnd).padding(22.dp).size(60.dp),
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    Icon(Icons.Rounded.Add, contentDescription = "Add a medication", tint = Color.White, modifier = Modifier.size(28.dp))
+                    Icon(Icons.Rounded.Add, contentDescription = "Add a medication or appointment", tint = Color.White, modifier = Modifier.size(28.dp))
                 }
             }
         }
+    }
+
+    if (addMenu) {
+        AddMenuSheet(
+            onDismiss = { addMenu = false },
+            onAddMed = { addMenu = false; onAddMed() },
+            onAddAppointment = { addMenu = false; onAddAppointment(state.date.toEpochDay()) },
+            onOpenCare = { addMenu = false; onOpenCare() },
+        )
     }
 
     sheetFor?.let { item ->
@@ -169,7 +222,7 @@ fun TodayScreen(onAddMed: () -> Unit, onOpenSettings: () -> Unit, vm: TodayViewM
 }
 
 @Composable
-private fun Header(date: LocalDate, onOpenSettings: () -> Unit) {
+private fun Header(date: LocalDate, onOpenSettings: () -> Unit, onOpenTour: () -> Unit) {
     val now = LocalTime.now()
     val fmt = remember { DateTimeFormatter.ofPattern("EEEE, MMMM d", Locale.getDefault()) }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
@@ -180,6 +233,10 @@ private fun Header(date: LocalDate, onOpenSettings: () -> Unit) {
             style = MaterialTheme.typography.headlineMedium, color = Day.colors.ink,
         )
     }
+    IconButton(onClick = onOpenTour, modifier = Modifier.clip(CircleShape).background(Day.colors.accentSoft)) {
+        Icon(Icons.Rounded.HelpOutline, contentDescription = "Help: how Daydose works", tint = Day.colors.accent)
+    }
+    Spacer(Modifier.width(8.dp))
     IconButton(onClick = onOpenSettings, modifier = Modifier.clip(CircleShape).background(Day.colors.accentSoft)) {
         Icon(Icons.Rounded.Settings, contentDescription = "Settings", tint = Day.colors.accent)
     }
@@ -262,7 +319,7 @@ private fun HeroCard(state: TodayState, isToday: Boolean) {
             }
             Text(title, color = Color.White, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (sub.isNotBlank()) Text(sub, color = colors.heroMuted, style = MaterialTheme.typography.bodyMedium)
-            if (state.streak > 1) {
+            if (state.streak > 1 && !Day.easy) {
                 Text("${state.streak}-day on-time streak", color = colors.accentBright, style = MaterialTheme.typography.labelMedium)
             }
         }
@@ -364,7 +421,7 @@ private fun DoseCard(item: DoseItem, onTap: (DoseItem) -> Unit, onTake: (DoseIte
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        PillIcon(item.med.shape, item.med.color)
+        MedImage(item.med, size = if (Day.easy) 56.dp else 44.dp)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 item.med.displayName, style = MaterialTheme.typography.labelLarge, color = colors.ink,
@@ -384,12 +441,12 @@ private fun DoseCard(item: DoseItem, onTap: (DoseItem) -> Unit, onTake: (DoseIte
                 onClick = { onTake(item) },
                 shape = RoundedCornerShape(20.dp),
                 contentPadding = PaddingValues(horizontal = 18.dp),
-                modifier = Modifier.height(40.dp),
+                modifier = Modifier.height(if (Day.easy) 52.dp else 40.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = if (item.state == DoseState.OVERDUE) colors.danger else colors.accent,
                     contentColor = Color.White,
                 ),
-            ) { Text(if (item.state == DoseState.OVERDUE) "Take now" else "Take", fontWeight = FontWeight.SemiBold) }
+            ) { Text(if (Day.easy) "I took it" else if (item.state == DoseState.OVERDUE) "Take now" else "Take", fontWeight = FontWeight.SemiBold) }
         }
         if (!actionable) Spacer(Modifier.width(0.dp))
     }
@@ -407,7 +464,7 @@ private fun AsNeededSection(meds: List<Medication>, items: List<DoseItem>, onLog
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                PillIcon(med.shape, med.color)
+                MedImage(med, size = if (Day.easy) 56.dp else 44.dp)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(med.displayName, style = MaterialTheme.typography.labelLarge, color = Day.colors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(
@@ -453,7 +510,7 @@ private fun DoseSheet(item: DoseItem, onDismiss: () -> Unit, onTake: () -> Unit,
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Day.colors.card) {
         Column(Modifier.padding(start = 22.dp, end = 22.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                PillIcon(item.med.shape, item.med.color, size = 48.dp)
+                MedImage(item.med, size = 56.dp)
                 Column {
                     Text(item.med.displayName, style = MaterialTheme.typography.titleLarge, color = Day.colors.ink)
                     Text(
@@ -465,6 +522,7 @@ private fun DoseSheet(item: DoseItem, onDismiss: () -> Unit, onTake: () -> Unit,
             if (item.med.instructions.isNotBlank()) {
                 Text(item.med.instructions, style = MaterialTheme.typography.bodyMedium, color = Day.colors.ink)
             }
+            MedPhotos(item.med)
             when (item.state) {
                 DoseState.TAKEN, DoseState.SKIPPED -> {
                     Text(
@@ -527,4 +585,54 @@ private fun TakenTimeDialog(initialMinutes: Int, is24: Boolean, onDismiss: () ->
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
         text = { TimePicker(state = state) },
     )
+}
+
+/** The pill and bottle photos, side by side, each opening full screen when tapped. */
+@Composable
+fun MedPhotos(med: Medication) {
+    if (med.pillPhoto.isBlank() && med.boxPhoto.isBlank()) return
+    val viewer = rememberPhotoViewer()
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        listOf(med.pillPhoto to "The pill", med.boxPhoto to "Bottle or box label").filter { it.first.isNotBlank() }.forEach { (name, caption) ->
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                PhotoThumb(name, 120.dp, onClick = { viewer.show(name, caption) })
+                Text(caption, style = MaterialTheme.typography.labelSmall, color = Day.colors.muted)
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AddMenuSheet(onDismiss: () -> Unit, onAddMed: () -> Unit, onAddAppointment: () -> Unit, onOpenCare: () -> Unit) {
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Day.colors.card) {
+        Column(Modifier.padding(start = 22.dp, end = 22.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("What would you like to add?", style = MaterialTheme.typography.titleLarge, color = Day.colors.ink)
+            AddOption(Icons.Rounded.Medication, "A medication", "Get reminded when it's time to take it", onAddMed)
+            AddOption(Icons.Rounded.Event, "A doctor's appointment", "Shows on your day, with reminders", onAddAppointment)
+            AddOption(Icons.Rounded.MedicalServices, "A doctor or pharmacy", "Save their phone number and address", onOpenCare)
+        }
+    }
+}
+
+@Composable
+private fun AddOption(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, subtitle: String, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .border(1.5.dp, Day.colors.line, RoundedCornerShape(18.dp))
+            .clickable(onClick = onClick)
+            .padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Box(Modifier.size(48.dp).clip(RoundedCornerShape(14.dp)).background(Day.colors.accentSoft), contentAlignment = Alignment.Center) {
+            Icon(icon, contentDescription = null, tint = Day.colors.accent, modifier = Modifier.size(26.dp))
+        }
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, color = Day.colors.ink)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = Day.colors.muted)
+        }
+    }
 }

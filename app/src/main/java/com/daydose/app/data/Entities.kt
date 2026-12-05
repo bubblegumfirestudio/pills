@@ -45,6 +45,14 @@ data class Medication(
     @ColumnInfo(defaultValue = "FULL_SCREEN")
     val alertStyle: AlertStyle = AlertStyle.FULL_SCREEN,
     val createdAt: Long = System.currentTimeMillis(),
+    /** File name in the app's private photos folder, or blank. */
+    val pillPhoto: String = "",
+    /** Photo of the bottle or box label, or blank. */
+    val boxPhoto: String = "",
+    /** Contact id of the pharmacy that fills this prescription. */
+    val pharmacyId: Long? = null,
+    /** Contact id of the prescribing doctor. */
+    val doctorId: Long? = null,
 ) {
     val timeList: List<Int>
         get() = times.split(',').mapNotNull { it.trim().toIntOrNull() }.sorted()
@@ -85,4 +93,30 @@ data class BpReading(
     val pulse: Int? = null,
     val takenAt: Long = System.currentTimeMillis(),
     val note: String = "",
+)
+
+enum class ContactKind { DOCTOR, PHARMACY }
+
+/** A doctor or pharmacy the person wants to reach quickly. */
+@Entity(tableName = "contacts")
+data class Contact(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val kind: ContactKind,
+    val name: String,
+    val phone: String = "",
+    val address: String = "",
+    val note: String = "",
+)
+
+/** A doctor's appointment shown on the day's schedule. */
+@Entity(tableName = "appointments", indices = [Index(value = ["startsAt"])])
+data class Appointment(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val title: String,
+    val doctorId: Long? = null,
+    val startsAt: Long,
+    val location: String = "",
+    val note: String = "",
+    val remindDayBefore: Boolean = true,
+    val remindHourBefore: Boolean = true,
 )

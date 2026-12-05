@@ -38,7 +38,9 @@ import com.daydose.app.data.Frequency
 import com.daydose.app.data.Medication
 import com.daydose.app.data.Schedule
 import com.daydose.app.ui.components.BigButton
-import com.daydose.app.ui.components.PillIcon
+import com.daydose.app.ui.components.MedImage
+import com.daydose.app.ui.components.TipCard
+import androidx.compose.material.icons.rounded.MedicalServices
 import com.daydose.app.ui.theme.Day
 import com.daydose.app.util.formatMinutes
 import java.time.DayOfWeek
@@ -46,7 +48,7 @@ import java.time.format.TextStyle
 import java.util.Locale
 
 @Composable
-fun MedsScreen(onEdit: (Long) -> Unit) {
+fun MedsScreen(onEdit: (Long) -> Unit, onOpenCare: () -> Unit) {
     val context = LocalContext.current
     val flow = remember { context.container.db.medicationDao().observeAll() }
     val meds by flow.collectAsState(initial = null)
@@ -60,6 +62,14 @@ fun MedsScreen(onEdit: (Long) -> Unit) {
             item {
                 Text("Medications", style = MaterialTheme.typography.headlineMedium, color = Day.colors.ink, modifier = Modifier.padding(bottom = 6.dp))
             }
+            item {
+                TipCard(
+                    "meds",
+                    "Your medicine list",
+                    "Tap a medicine to change its time, add a photo, or pause it. Tap the + button at the bottom to add a new one.",
+                )
+            }
+            item { CareEntry(onOpenCare) }
             val list = meds
             if (list != null && list.isEmpty()) {
                 item {
@@ -99,7 +109,7 @@ private fun MedRow(med: Medication, onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        PillIcon(med.shape, med.color, size = 44.dp)
+        MedImage(med, size = 48.dp)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(med.displayName, style = MaterialTheme.typography.titleSmall, color = Day.colors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(scheduleSummary(med) { formatMinutes(context, it) }, style = MaterialTheme.typography.bodySmall, color = Day.colors.muted, maxLines = 2)
@@ -129,5 +139,28 @@ fun scheduleSummary(med: Medication, fmt: (Int) -> String): String {
         }
         Frequency.EVERY_N_DAYS -> "Every ${med.intervalDays} days · $times"
         Frequency.AS_NEEDED -> "As needed"
+    }
+}
+
+@Composable
+private fun CareEntry(onClick: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(Day.colors.accentSoft)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box(Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(Day.colors.card), contentAlignment = Alignment.Center) {
+            Icon(Icons.Rounded.MedicalServices, contentDescription = null, tint = Day.colors.accent)
+        }
+        Column(Modifier.weight(1f)) {
+            Text("Doctors & appointments", style = MaterialTheme.typography.titleSmall, color = Day.colors.ink)
+            Text("Phone numbers, pharmacy and upcoming visits", style = MaterialTheme.typography.bodySmall, color = Day.colors.muted)
+        }
+        Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = Day.colors.muted)
     }
 }

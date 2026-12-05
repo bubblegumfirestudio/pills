@@ -9,8 +9,8 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
-    entities = [Medication::class, DoseLog::class, BpReading::class],
-    version = 2,
+    entities = [Medication::class, DoseLog::class, BpReading::class, Contact::class, Appointment::class],
+    version = 3,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -19,11 +19,31 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun doseLogDao(): DoseLogDao
     abstract fun bpDao(): BpDao
     abstract fun backupDao(): BackupDao
+    abstract fun careDao(): CareDao
 
     companion object {
         val MIGRATION_1_2 = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE medications ADD COLUMN alertStyle TEXT NOT NULL DEFAULT 'FULL_SCREEN'")
+            }
+        }
+
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE medications ADD COLUMN pillPhoto TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE medications ADD COLUMN boxPhoto TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE medications ADD COLUMN pharmacyId INTEGER")
+                db.execSQL("ALTER TABLE medications ADD COLUMN doctorId INTEGER")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS contacts (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "kind TEXT NOT NULL, name TEXT NOT NULL, phone TEXT NOT NULL, address TEXT NOT NULL, note TEXT NOT NULL)"
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS appointments (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "title TEXT NOT NULL, doctorId INTEGER, startsAt INTEGER NOT NULL, location TEXT NOT NULL, " +
+                        "note TEXT NOT NULL, remindDayBefore INTEGER NOT NULL, remindHourBefore INTEGER NOT NULL)"
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_appointments_startsAt ON appointments (startsAt)")
             }
         }
 
@@ -35,7 +55,7 @@ abstract class AppDatabase : RoomDatabase() {
                     context.applicationContext,
                     AppDatabase::class.java,
                     "daydose.db",
-                ).addMigrations(MIGRATION_1_2).build().also { instance = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build().also { instance = it }
             }
     }
 }

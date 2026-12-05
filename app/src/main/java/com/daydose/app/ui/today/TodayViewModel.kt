@@ -4,6 +4,8 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.daydose.app.container
+import com.daydose.app.data.Appointment
+import com.daydose.app.data.Contact
 import com.daydose.app.data.DaySummary
 import com.daydose.app.data.DoseItem
 import com.daydose.app.data.DoseState
@@ -37,11 +39,19 @@ data class TodayState(
     val hasMeds: Boolean = false,
     val streak: Int = 0,
     val now: Long = System.currentTimeMillis(),
+    val care: CareInfo = CareInfo(),
 ) {
     val taken get() = items.count { it.state == DoseState.TAKEN && it.med.frequency != Frequency.AS_NEEDED }
     val total get() = items.count { it.med.frequency != Frequency.AS_NEEDED }
     val next: DoseItem? get() = items.firstOrNull { it.state == DoseState.DUE || it.state == DoseState.OVERDUE || it.state == DoseState.UPCOMING }
 }
+
+/** Appointments for the selected day, the next one coming up, and saved contacts. */
+data class CareInfo(
+    val dayAppointments: List<Appointment> = emptyList(),
+    val upcoming: Appointment? = null,
+    val contacts: Map<Long, Contact> = emptyMap(),
+)
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class TodayViewModel(app: Application) : AndroidViewModel(app) {
@@ -77,10 +87,26 @@ class TodayViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private val careFlow = combine(
+        selectedDate.flatMapLatest { date ->
+            val (from, to) = Schedule.dayBounds(date, zone)
+            c.db.careDao().observeAppointmentsBetween(from, to)
+        },
+        c.db.careDao().observeAppointmentsFrom(Schedule.dayBounds(LocalDate.now(), zone).first),
+        c.db.careDao().observeContacts(),
+    ) { day, upcoming, contacts ->
+        val now = System.currentTimeMillis()
+        CareInfo(
+            dayAppointments = day,
+            upcoming = upcoming.firstOrNull { it.startsAt > now && it.startsAt < now + 14 * 86_400_000L },
+            contacts = contacts.associateBy { it.id },
+        )
+    }
+
     val state: StateFlow<TodayState> = combine(
         selectedDate, dayItems, c.db.medicationDao().observeActive(), weekFlow,
-        combine(clock, streak) { now, s -> now to s },
-    ) { date, items, meds, week, (now, s) ->
+        combine(clock, streak, careFlow) { now, s, care -> Triple(now, s, care) },
+    ) { date, items, meds, week, (now, s, care) ->
         val refreshed = items.map { it.copy(state = c.doses.stateOf(it.scheduledAt, it.log, now)) }
         TodayState(
             loading = false,
@@ -92,6 +118,7 @@ class TodayViewModel(app: Application) : AndroidViewModel(app) {
             hasMeds = meds.isNotEmpty(),
             streak = s,
             now = now,
+            care = care,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TodayState())
 

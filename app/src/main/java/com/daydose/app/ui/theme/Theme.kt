@@ -14,7 +14,9 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
@@ -93,9 +95,14 @@ private val DarkDay = DayColors(
 
 val LocalDayColors = staticCompositionLocalOf { LightDay }
 
+/** True when the person turned on Easy mode: bigger text and fewer things on screen. */
+val LocalEasyMode = staticCompositionLocalOf { false }
+
 object Day {
     val colors: DayColors
         @Composable get() = LocalDayColors.current
+    val easy: Boolean
+        @Composable get() = LocalEasyMode.current
 }
 
 private val AppTypography = Typography(
@@ -121,7 +128,7 @@ private val AppShapes = Shapes(
 )
 
 @Composable
-fun DaydoseTheme(darkTheme: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
+fun DaydoseTheme(darkTheme: Boolean = isSystemInDarkTheme(), easyMode: Boolean = false, content: @Composable () -> Unit) {
     val day = if (darkTheme) DarkDay else LightDay
     val scheme = if (darkTheme) {
         darkColorScheme(
@@ -152,7 +159,10 @@ fun DaydoseTheme(darkTheme: Boolean = isSystemInDarkTheme(), content: @Composabl
             WindowCompat.getInsetsController(window, view).isAppearanceLightNavigationBars = !darkTheme
         }
     }
-    CompositionLocalProvider(LocalDayColors provides day) {
+    val density = LocalDensity.current
+    // Easy mode makes every piece of text about 20% bigger, on top of the phone's own font size.
+    val scaled = if (easyMode) Density(density.density, (density.fontScale * 1.2f).coerceAtMost(2.2f).coerceAtLeast(density.fontScale)) else density
+    CompositionLocalProvider(LocalDayColors provides day, LocalEasyMode provides easyMode, LocalDensity provides scaled) {
         MaterialTheme(colorScheme = scheme, typography = AppTypography, shapes = AppShapes, content = content)
     }
 }

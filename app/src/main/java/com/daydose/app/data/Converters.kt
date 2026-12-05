@@ -9,6 +9,8 @@ class Converters {
     @TypeConverter fun stringToShape(v: String): PillShape = PillShape.valueOf(v)
     @TypeConverter fun alertToString(v: AlertStyle): String = v.name
     @TypeConverter fun stringToAlert(v: String): AlertStyle = runCatching { AlertStyle.valueOf(v) }.getOrDefault(AlertStyle.FULL_SCREEN)
+    @TypeConverter fun kindToString(v: ContactKind): String = v.name
+    @TypeConverter fun stringToKind(v: String): ContactKind = runCatching { ContactKind.valueOf(v) }.getOrDefault(ContactKind.DOCTOR)
     @TypeConverter fun statusToString(v: DoseStatus): String = v.name
     @TypeConverter fun stringToStatus(v: String): DoseStatus = DoseStatus.valueOf(v)
 }

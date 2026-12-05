@@ -90,7 +90,7 @@ fun Context.findActivity(): Activity? {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun SettingsScreen(onBack: () -> Unit) {
+fun SettingsScreen(onBack: () -> Unit, onOpenTour: () -> Unit) {
     val context = LocalContext.current
     val c = context.container
     val settings by c.settings.state.collectAsState()
@@ -134,7 +134,7 @@ fun SettingsScreen(onBack: () -> Unit) {
         if (target == null) return@rememberLauncherForActivityResult
         scope.launch {
             message = try {
-                val json = Backup.export(c.db)
+                val json = Backup.export(context, c.db)
                 withContext(Dispatchers.IO) {
                     context.contentResolver.openOutputStream(target)?.use { it.write(json.toByteArray()) }
                 }
@@ -173,6 +173,17 @@ fun SettingsScreen(onBack: () -> Unit) {
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 22.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(22.dp),
         ) {
+            Section("Easy to use") {
+                ToggleRow("Easy mode", "Bigger text and buttons, and fewer things on screen.", settings.easyMode) { v ->
+                    c.settings.update { it.copy(easyMode = v) }
+                }
+                SettingRow("Welcome tour", "A 1-minute walk-through of how Daydose works", "Start") { onOpenTour() }
+                SettingRow("Help tips", if (settings.tipsSeen.isEmpty()) "Showing on each screen" else "Show the tips on each screen again", "Show") {
+                    c.settings.update { it.copy(tipsSeen = emptySet()) }
+                    message = "Help tips will show again on each screen."
+                }
+            }
+
             // Reminder check
             Section("Reminder check") {
                 val problems = health.count { !it.ok }
@@ -261,7 +272,7 @@ fun SettingsScreen(onBack: () -> Unit) {
             // Backup
             Section("Backup") {
                 Text(
-                    "Your data stays on this phone and is never locked in. Save a backup file to Drive or email, and restore it on a new phone.",
+                    "Your data stays on this phone and is never locked in. Save a backup file to Drive or email, and restore it on a new phone. Backups include your photos, appointments, doctors and pharmacies.",
                     style = MaterialTheme.typography.bodyMedium, color = Day.colors.muted,
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -303,7 +314,7 @@ fun SettingsScreen(onBack: () -> Unit) {
             }
 
             Section("About") {
-                SettingRow("Privacy policy", "No account, no tracking of your health data") {
+                SettingRow("Privacy policy", "No account, no tracking of your health data", "Open") {
                     runCatching { uri.openUri(PRIVACY_URL) }
                 }
                 Text(
@@ -329,14 +340,14 @@ fun SettingsScreen(onBack: () -> Unit) {
             onDismissRequest = { pendingRestore = null },
             title = { Text("Restore this backup?") },
             text = {
-                Text("It has ${s.medications} medications, ${s.doses} logged doses and ${s.readings} blood pressure readings. Everything currently in Daydose on this phone will be replaced.")
+                Text("It has ${s.medications} medications, ${s.doses} logged doses, ${s.readings} blood pressure readings, ${s.appointments} appointments and ${s.contacts} doctors and pharmacies. Everything currently in Daydose on this phone will be replaced.")
             },
             confirmButton = {
                 TextButton(onClick = {
                     pendingRestore = null
                     scope.launch {
                         message = try {
-                            Backup.restore(c.db, data)
+                            Backup.restore(context, c.db, data)
                             c.scheduler.rescheduleAll()
                             "Backup restored."
                         } catch (e: Exception) {
@@ -415,7 +426,7 @@ fun AlertStylePicker(selected: AlertStyle, onSelect: (AlertStyle) -> Unit) {
 }
 
 @Composable
-private fun SettingRow(title: String, value: String, onClick: () -> Unit) {
+private fun SettingRow(title: String, value: String, action: String = "Change", onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -424,7 +435,7 @@ private fun SettingRow(title: String, value: String, onClick: () -> Unit) {
             Text(title, style = MaterialTheme.typography.labelLarge, color = Day.colors.ink)
             Text(value, style = MaterialTheme.typography.bodySmall, color = Day.colors.muted)
         }
-        Text("Change", style = MaterialTheme.typography.labelMedium, color = Day.colors.accent)
+        Text(action, style = MaterialTheme.typography.labelMedium, color = Day.colors.accent)
     }
 }
 

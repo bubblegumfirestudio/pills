@@ -1,6 +1,16 @@
 package com.daydose.app
 
+import android.content.Intent
 import android.os.Bundle
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import com.daydose.app.data.ContactKind
+import com.daydose.app.ui.care.CareScreen
+import com.daydose.app.ui.care.EditAppointmentScreen
+import com.daydose.app.ui.care.EditContactScreen
+import com.daydose.app.ui.welcome.WelcomeScreen
+import com.daydose.app.util.DeepLink
+import java.time.LocalDate
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -61,9 +71,16 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         container.ads.gatherConsent(this)
+        DeepLink.handle(intent)
         setContent {
-            DaydoseTheme { AppRoot() }
+            val settings by container.settings.state.collectAsState()
+            DaydoseTheme(easyMode = settings.easyMode) { AppRoot(settings.onboardingDone, settings.easyMode) }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        DeepLink.handle(intent)
     }
 }
 
@@ -76,21 +93,74 @@ private val Tabs = listOf(
     Tab("history", "History", Icons.Rounded.CalendarMonth),
 )
 
-private val AdRoutes = setOf("meds", "health", "history")
+private val AdRoutes = setOf("meds", "health", "history", "care")
 
 @Composable
-private fun AppRoot() {
+private fun AppRoot(onboardingDone: Boolean, easyMode: Boolean) {
     val nav = rememberNavController()
     val entry by nav.currentBackStackEntryAsState()
     val route = entry?.destination?.route
-    val showTabs = Tabs.any { it.route == route }
+    // Easy mode drops the History tab so there are fewer choices on screen.
+    val tabs = if (easyMode) Tabs.filter { it.route != "history" } else Tabs
+    val showTabs = tabs.any { it.route == route }
+    LaunchedEffect(Unit) {
+        // First launch: show the tour on top of Today, so finishing it lands on Today.
+        if (!onboardingDone) nav.navigate("welcome")
+    }
+
+    val link by DeepLink.pending.collectAsState()
+    LaunchedEffect(link, route) {
+        val target = link ?: return@LaunchedEffect
+        if (route == null || route == "welcome") return@LaunchedEffect
+        DeepLink.pending.value = null
+        when (target) {
+            DeepLink.CARE -> nav.navigate("care") { launchSingleTop = true }
+            DeepLink.BP_TIMER -> nav.navigate("health") {
+                popUpTo(nav.graph.findStartDestination().id) { saveState = true }
+                launchSingleTop = true
+                restoreState = true
+            }
+        }
+    }
 
     Column(Modifier.fillMaxSize().background(Day.colors.background)) {
         Box(Modifier.weight(1f).statusBarsPadding()) {
             NavHost(nav, startDestination = "today") {
-                composable("today") { TodayScreen(onAddMed = { nav.navigate("edit/0") }, onOpenSettings = { nav.navigate("settings") }) }
-                composable("settings") { SettingsScreen(onBack = { nav.popBackStack() }) }
-                composable("meds") { MedsScreen(onEdit = { nav.navigate("edit/$it") }) }
+                composable("welcome") { WelcomeScreen(onFinish = { nav.popBackStack() }) }
+                composable("tour") { WelcomeScreen(onFinish = { nav.popBackStack() }) }
+                composable("today") {
+                    TodayScreen(
+                        onAddMed = { nav.navigate("edit/0") },
+                        onOpenSettings = { nav.navigate("settings") },
+                        onAddAppointment = { day -> nav.navigate("appointment/0/$day") },
+                        onOpenAppointment = { id -> nav.navigate("appointment/$id/0") },
+                        onOpenCare = { nav.navigate("care") },
+                        onOpenTour = { nav.navigate("tour") },
+                    )
+                }
+                composable("settings") { SettingsScreen(onBack = { nav.popBackStack() }, onOpenTour = { nav.navigate("tour") }) }
+                composable("meds") { MedsScreen(onEdit = { nav.navigate("edit/$it") }, onOpenCare = { nav.navigate("care") }) }
+                composable("care") {
+                    CareScreen(
+                        onBack = { nav.popBackStack() },
+                        onEditAppointment = { id -> nav.navigate("appointment/$id/${LocalDate.now().toEpochDay()}") },
+                        onEditContact = { id, kind -> nav.navigate("contact/$id/${kind.name}") },
+                    )
+                }
+                composable(
+                    "appointment/{id}/{day}",
+                    arguments = listOf(navArgument("id") { type = NavType.LongType }, navArgument("day") { type = NavType.LongType }),
+                ) { e ->
+                    val day = e.arguments?.getLong("day")?.takeIf { it > 0 } ?: LocalDate.now().toEpochDay()
+                    EditAppointmentScreen(appointmentId = e.arguments?.getLong("id") ?: 0L, initialDay = day, onDone = { nav.popBackStack() })
+                }
+                composable(
+                    "contact/{id}/{kind}",
+                    arguments = listOf(navArgument("id") { type = NavType.LongType }, navArgument("kind") { type = NavType.StringType }),
+                ) { e ->
+                    val kind = runCatching { ContactKind.valueOf(e.arguments?.getString("kind") ?: "") }.getOrDefault(ContactKind.DOCTOR)
+                    EditContactScreen(contactId = e.arguments?.getLong("id") ?: 0L, kind = kind, onDone = { nav.popBackStack() })
+                }
                 composable("health") { HealthScreen() }
                 composable("history") { HistoryScreen() }
                 composable("edit/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) { e ->
@@ -103,7 +173,7 @@ private fun AppRoot() {
             AdBanner()
         }
         if (showTabs) {
-            BottomTabs(route) { tab ->
+            BottomTabs(tabs, route) { tab ->
                 nav.navigate(tab.route) {
                     popUpTo(nav.graph.findStartDestination().id) { saveState = true }
                     launchSingleTop = true
@@ -115,11 +185,11 @@ private fun AppRoot() {
 }
 
 @Composable
-private fun BottomTabs(current: String?, onSelect: (Tab) -> Unit) {
+private fun BottomTabs(tabs: List<Tab>, current: String?, onSelect: (Tab) -> Unit) {
     Column(Modifier.fillMaxWidth().background(Day.colors.card).navigationBarsPadding()) {
         HorizontalDivider(color = Day.colors.line)
-        Row(Modifier.fillMaxWidth().height(72.dp), verticalAlignment = Alignment.CenterVertically) {
-            Tabs.forEach { tab ->
+        Row(Modifier.fillMaxWidth().height(if (Day.easy) 84.dp else 72.dp), verticalAlignment = Alignment.CenterVertically) {
+            tabs.forEach { tab ->
                 val selected = tab.route == current
                 val color = if (selected) Day.colors.ink else Day.colors.muted
                 Column(
@@ -141,9 +211,9 @@ private fun BottomTabs(current: String?, onSelect: (Tab) -> Unit) {
                             .background(if (selected) Day.colors.accentSoft else Color.Transparent),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(tab.icon, contentDescription = null, tint = color, modifier = Modifier.size(22.dp))
+                        Icon(tab.icon, contentDescription = null, tint = color, modifier = Modifier.size(if (Day.easy) 26.dp else 22.dp))
                     }
-                    Text(tab.label, style = MaterialTheme.typography.labelSmall, color = color)
+                    Text(tab.label, style = if (Day.easy) MaterialTheme.typography.labelLarge else MaterialTheme.typography.labelSmall, color = color)
                 }
             }
         }

@@ -5,6 +5,7 @@ import androidx.room.Delete
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
 
@@ -82,4 +83,49 @@ interface BackupDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun insertMedications(list: List<Medication>)
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun insertDoses(list: List<DoseLog>)
     @Insert suspend fun insertReadings(list: List<BpReading>)
+    @Query("SELECT * FROM contacts") suspend fun allContacts(): List<Contact>
+    @Query("SELECT * FROM appointments") suspend fun allAppointments(): List<Appointment>
+    @Query("DELETE FROM contacts") suspend fun clearContacts()
+    @Query("DELETE FROM appointments") suspend fun clearAppointments()
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun insertContacts(list: List<Contact>)
+    @Insert suspend fun insertAppointments(list: List<Appointment>)
+}
+
+@Dao
+interface CareDao {
+    @Query("SELECT * FROM contacts ORDER BY kind, name COLLATE NOCASE")
+    fun observeContacts(): Flow<List<Contact>>
+
+    @Query("SELECT * FROM contacts WHERE id = :id")
+    suspend fun contact(id: Long): Contact?
+
+    @Insert suspend fun insertContact(c: Contact): Long
+    @Update suspend fun updateContact(c: Contact)
+
+    @Query("DELETE FROM contacts WHERE id = :id") suspend fun deleteContactRow(id: Long)
+    @Query("UPDATE medications SET pharmacyId = NULL WHERE pharmacyId = :id") suspend fun unlinkPharmacy(id: Long)
+    @Query("UPDATE medications SET doctorId = NULL WHERE doctorId = :id") suspend fun unlinkDoctor(id: Long)
+    @Query("UPDATE appointments SET doctorId = NULL WHERE doctorId = :id") suspend fun unlinkAppointments(id: Long)
+
+    @Transaction
+    suspend fun deleteContact(id: Long) {
+        unlinkPharmacy(id); unlinkDoctor(id); unlinkAppointments(id)
+        deleteContactRow(id)
+    }
+
+    @Query("SELECT * FROM appointments WHERE startsAt >= :from ORDER BY startsAt")
+    fun observeAppointmentsFrom(from: Long): Flow<List<Appointment>>
+
+    @Query("SELECT * FROM appointments WHERE startsAt >= :from AND startsAt < :to ORDER BY startsAt")
+    fun observeAppointmentsBetween(from: Long, to: Long): Flow<List<Appointment>>
+
+    @Query("SELECT * FROM appointments WHERE startsAt >= :from ORDER BY startsAt")
+    suspend fun appointmentsFrom(from: Long): List<Appointment>
+
+    @Query("SELECT * FROM appointments WHERE id = :id")
+    suspend fun appointment(id: Long): Appointment?
+
+    @Insert suspend fun insertAppointment(a: Appointment): Long
+    @Update suspend fun updateAppointment(a: Appointment)
+    @Delete suspend fun deleteAppointment(a: Appointment)
 }
