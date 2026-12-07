@@ -65,11 +65,11 @@ class LabelScanTest {
     }
 
     /** Laid out like a real film label: two columns, a faded warning, Rx number and expiry below the directions. */
-    private fun filmLabel(directionsSize: Float = 52f) = listOf(
+    private fun filmLabel(directionsSize: Float = 52f, drugLine: String = "BUPRENORPHINE/NALOX 8-2MG SL FILM") = listOf(
         Line("NDC 0378-8767-93", 80f, 90f, 40f, bold = true),
         Line("JANE Q SAMPLE", 80f, 190f, 44f, bold = true), Line("DATE 10/16/26", 1100f, 190f, 38f),
         Line("100 MAIN ST APT 1 SPRINGFIELD FL 337000000", 80f, 240f, 24f),
-        Line("BUPRENORPHINE/NALOX 8-2MG SL FILM", 80f, 330f, 46f),
+        Line(drugLine, 80f, 330f, 46f),
         Line("MFG MYLAN", 80f, 375f, 24f),
         Line("PLACE 2.5 FILM UNDER", 80f, 450f, directionsSize, bold = true),
         Line("THE TONGUE DAILY", 80f, 515f, directionsSize, bold = true),
@@ -89,6 +89,7 @@ class LabelScanTest {
         assertEquals("Place 2.5 film under the tongue daily", d.directions.value)
         assertEquals("2.5 films", d.dose.value)
         assertEquals(ScheduleKind.DAILY, d.schedule.kind)
+        assertEquals("Buprenorphine/Naloxone", d.name.value)
         assertFalse(d.directions.value.contains("2220000"))
         assertFalse(d.directions.value.contains("10/16", ignoreCase = true))
         assertFalse(d.directions.value.contains("Children", ignoreCase = true))
@@ -122,5 +123,15 @@ class LabelScanTest {
         if (d.dose.value.isBlank()) assertEquals(Read.MISSING, d.dose.read)
         if (d.schedule.schedulable) assertEquals(ScheduleKind.DAILY, d.schedule.kind)
         assertFalse(d.directions.value.contains("2220000"))
+    }
+
+    @Test fun nameKeepsOnlyTheDrugWhenTheSlashIsMisread() = runBlocking {
+        // The text reader can read the slash in "BUPRENORPHINE/NALOX" as a letter, gluing the two
+        // words together. The name field must still hold only the medicine's name.
+        val d = LabelReader.read(context, render("film_glued", filmLabel(drugLine = "BUPRENORPHINEINALOX 8-2MG SL FILM")))
+        report("film_glued_name", d)
+        assertNotNull(d)
+        assertEquals("Buprenorphine/Naloxone", d!!.name.value)
+        assertEquals("Place 2.5 film under the tongue daily", d.directions.value)
     }
 }

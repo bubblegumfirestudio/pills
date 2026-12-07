@@ -35,6 +35,26 @@ else
   fail "Emulator tests failed" "Passed $passed. Failing: $failed%0A$details"
 fi
 
+# 1b. Studio splash: the logo shows when the app is opened from its icon, then gives way to the app.
+# Opening it another way (a reminder or a link) never shows it.
+splash_share() { adb exec-out screencap -p > "${RUNNER_TEMP:-/tmp}/splash.png" && python3 .github/scripts/splash_share.py "${RUNNER_TEMP:-/tmp}/splash.png"; }
+adb shell input keyevent KEYCODE_WAKEUP; adb shell wm dismiss-keyguard
+adb shell am force-stop $PKG
+adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n $PKG/com.daydose.app.MainActivity >>"$LOG" 2>&1
+first=$(splash_share)
+sleep 4
+later=$(splash_share)
+adb shell am force-stop $PKG
+adb shell am start -W -n $PKG/com.daydose.app.MainActivity >>"$LOG" 2>&1
+sleep 1
+other=$(splash_share)
+adb shell am force-stop $PKG
+if [ "${first:-0}" -ge 50 ] && [ "${later:-100}" -le 10 ] && [ "${other:-100}" -le 10 ]; then
+  note "Splash" "Logo screen filled ${first}% of the screen on opening from the icon, ${later}% after 4 seconds, ${other}% when opened another way"
+else
+  fail "Splash" "Logo screen share: ${first:-?}% on opening from the icon (want 50+), ${later:-?}% after 4 seconds (want 10 or less), ${other:-?}% when opened another way (want 10 or less)"
+fi
+
 # 2. Reboot: arm a dose reminder, restart the phone, and wait for it to fire.
 out=$(adb shell am instrument -w -r -e class com.daydose.app.RebootSetup $RUNNER 2>&1)
 echo "$out" >>"$LOG"
