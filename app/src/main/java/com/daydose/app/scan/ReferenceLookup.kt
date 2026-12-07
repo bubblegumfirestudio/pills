@@ -323,10 +323,14 @@ class DailyMedClient(
             progress(i + 1, shortlist.size)
             val xml = fetchText("$BASE/spls/$setId.xml") ?: return offline()
             val products = runCatching { SplParser.parse(xml, setId) }.getOrNull().orEmpty()
-            products.firstOrNull { it.pillImage != null && Imprint.matches(imprint, it.imprint) }?.let { p ->
-                return LookupResult.Found(listOf(RefCandidate(p, imagesFor(p, preferPackage = false), MatchedBy.IMPRINT, exact = true)))
-            }
-            products.filter { it.pillImage != null && Imprint.partly(imprint, it.imprint) }.forEach { p ->
+            // Many labels no longer include a pill photo; the package picture and the written
+            // description (color, shape, markings) still identify the exact product.
+            fun hasPicture(p: RefProduct) = p.pillImage != null || p.packageImages.isNotEmpty()
+            products.filter { hasPicture(it) && Imprint.matches(imprint, it.imprint) }
+                .maxByOrNull { if (it.pillImage != null) 1 else 0 }?.let { p ->
+                    return LookupResult.Found(listOf(RefCandidate(p, imagesFor(p, preferPackage = false), MatchedBy.IMPRINT, exact = true)))
+                }
+            products.filter { hasPicture(it) && Imprint.partly(imprint, it.imprint) }.forEach { p ->
                 partial += RefCandidate(p, imagesFor(p, preferPackage = false), MatchedBy.IMPRINT, exact = false)
             }
         }

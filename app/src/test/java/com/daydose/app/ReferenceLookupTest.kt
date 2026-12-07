@@ -169,9 +169,9 @@ class ReferenceLookupTest {
         println("LIVE film by NDC: $film")
         assertTrue("Film NDC lookup should find the product: $film", film is LookupResult.Found)
         assertEquals(ImageKind.PACKAGE, (film as LookupResult.Found).candidates.first().images.first().kind)
-        // Imprint search for a common tablet.
-        val byMarks = client.byImprint("Lisinopril", "M L 10", "", ProductForm.TABLET)
-        println("LIVE lisinopril by imprint: $byMarks")
-        assertFalse("Imprint search failed: $byMarks", byMarks is LookupResult.Failed)
+        // Imprint search: the tablet above is listed with markings 54 / 122.
+        val byMarks = client.byImprint("Buprenorphine/Naloxone", "122 54", "Major", ProductForm.TABLET)
+        println("LIVE tablet by imprint: $byMarks")
+        assertTrue("Imprint search should find the tablet: $byMarks", (byMarks as? LookupResult.Found)?.specific != null)
     }
 }
