@@ -148,6 +148,7 @@ private fun AppRoot(onboardingDone: Boolean, easyMode: Boolean) {
                     ScanScreen(
                         onDone = { nav.popBackStack() },
                         onTypeIn = { nav.navigate("edit/0") { popUpTo("scan") { inclusive = true } } },
+                        onFindReference = { id, refill -> nav.navigate("reference/$id/$refill") },
                     )
                 }
                 composable("care") {
@@ -175,7 +176,21 @@ private fun AppRoot(onboardingDone: Boolean, easyMode: Boolean) {
                 composable("history") { HistoryScreen(onOpenReport = { nav.navigate("report") }) }
                 composable("report") { com.daydose.app.ui.report.ReportScreen(onBack = { nav.popBackStack() }) }
                 composable("edit/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) { e ->
-                    EditMedScreen(medId = e.arguments?.getLong("id") ?: 0L, onDone = { nav.popBackStack() })
+                    EditMedScreen(
+                        medId = e.arguments?.getLong("id") ?: 0L,
+                        onDone = { nav.popBackStack() },
+                        onFindReference = { id, refill -> nav.navigate("reference/$id/$refill") },
+                    )
+                }
+                composable(
+                    "reference/{id}/{refill}",
+                    arguments = listOf(navArgument("id") { type = NavType.LongType }, navArgument("refill") { type = NavType.BoolType }),
+                ) { e ->
+                    com.daydose.app.ui.scan.ReferencePhotoScreen(
+                        medId = e.arguments?.getLong("id") ?: 0L,
+                        refill = e.arguments?.getBoolean("refill") ?: false,
+                        onDone = { nav.popBackStack() },
+                    )
                 }
             }
         }

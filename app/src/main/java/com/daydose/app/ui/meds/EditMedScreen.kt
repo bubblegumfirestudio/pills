@@ -88,7 +88,7 @@ private val Instructions = listOf("With food", "Empty stomach", "Before bed", "W
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun EditMedScreen(medId: Long, onDone: () -> Unit) {
+fun EditMedScreen(medId: Long, onDone: () -> Unit, onFindReference: (Long, Boolean) -> Unit = { _, _ -> }) {
     val context = LocalContext.current
     val c = context.container
     val scope = rememberCoroutineScope()
@@ -118,6 +118,11 @@ fun EditMedScreen(medId: Long, onDone: () -> Unit) {
     var pharmacyId by remember { mutableStateOf<Long?>(null) }
     var doctorId by remember { mutableStateOf<Long?>(null) }
     var picking by remember { mutableStateOf<ContactKind?>(null) }
+    var directions by remember { mutableStateOf("") }
+    // Directions text for which the "update dose too?" offer was answered (or that was loaded).
+    var answeredFor by remember { mutableStateOf("") }
+    // The saved row, so a reference photo chosen on its own screen shows up here straight away.
+    val live by remember(medId) { c.db.medicationDao().observe(medId) }.collectAsState(initial = null)
     val contacts by remember { c.db.careDao().observeContacts() }.collectAsState(initial = emptyList())
     val viewer = rememberPhotoViewer()
 
@@ -132,9 +137,18 @@ fun EditMedScreen(medId: Long, onDone: () -> Unit) {
                 trackRefills = m.trackRefills; stock = if (m.trackRefills) m.stock.toString() else ""
                 unitsPerDose = m.unitsPerDose.toString(); active = m.active; alertStyle = m.alertStyle
                 pillPhoto = m.pillPhoto; boxPhoto = m.boxPhoto; pharmacyId = m.pharmacyId; doctorId = m.doctorId
+                directions = m.labelDirections; answeredFor = m.labelDirections
             }
             loaded = true
         }
+    }
+
+    // Picks up a new reference photo, or a new refill photo, saved on the reference screen.
+    LaunchedEffect(live) {
+        val l = live ?: return@LaunchedEffect
+        val o = original ?: return@LaunchedEffect
+        if (pillPhoto == o.pillPhoto) pillPhoto = l.pillPhoto
+        original = o.copy(pillPhoto = l.pillPhoto, referencePhoto = l.referencePhoto, referenceInfo = l.referenceInfo, ndc = l.ndc, form = l.form)
     }
 
     val suggestions = remember(name) {
@@ -170,7 +184,12 @@ fun EditMedScreen(medId: Long, onDone: () -> Unit) {
             pharmacyId = pharmacyId,
             doctorId = doctorId,
             rxNumber = original?.rxNumber.orEmpty(),
-            labelDirections = original?.labelDirections.orEmpty(),
+            labelDirections = directions.trim(),
+            ndc = original?.ndc.orEmpty(),
+            form = original?.form?.takeIf { it.isNotBlank() }
+                ?: com.daydose.app.scan.LabelParser.suggestFromDirections("$dose $directions").form.label,
+            referencePhoto = original?.referencePhoto.orEmpty(),
+            referenceInfo = original?.referenceInfo.orEmpty(),
         )
         scope.launch {
             // Photos that were replaced or removed are deleted once the change is saved.
@@ -224,15 +243,43 @@ fun EditMedScreen(medId: Long, onDone: () -> Unit) {
                 }
             }
 
-            original?.labelDirections?.takeIf { it.isNotBlank() }?.let { label ->
-                Column(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Day.colors.card).padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    SectionLabel("DIRECTIONS ON THE LABEL")
-                    Text("\u201C$label\u201D", style = MaterialTheme.typography.bodyLarge, color = Day.colors.ink)
-                    original?.rxNumber?.takeIf { it.isNotBlank() }?.let {
-                        Text("Rx $it", style = MaterialTheme.typography.bodySmall, color = Day.colors.muted)
+            // Directions, editable. Corrections are saved with the medication.
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SectionLabel("Directions")
+                OutlinedTextField(
+                    value = directions,
+                    onValueChange = { directions = it },
+                    label = { Text("Directions on the label") },
+                    placeholder = { Text("e.g. Take 1 tablet by mouth once daily") },
+                    minLines = 2,
+                    shape = RoundedCornerShape(14.dp),
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = Day.colors.card,
+                        unfocusedContainerColor = Day.colors.card,
+                        focusedBorderColor = Day.colors.accent,
+                        unfocusedBorderColor = Day.colors.line,
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                original?.rxNumber?.takeIf { it.isNotBlank() }?.let {
+                    Text("Rx $it", style = MaterialTheme.typography.bodySmall, color = Day.colors.muted)
+                }
+                if (directions.trim() != answeredFor.trim()) {
+                    val update = remember(directions, dose, frequency, times.size) { directionsUpdate(directions, dose, frequency, times.size) }
+                    update?.let { u ->
+                        DirectionsUpdateCard(
+                            u,
+                            onApply = {
+                                u.dose?.let { dose = it }
+                                u.frequency?.let { frequency = it }
+                                u.times?.let { t -> times.clear(); times.addAll(t) }
+                                u.daysMask?.let { daysMask = it }
+                                u.intervalDays?.let { interval = it.coerceAtLeast(2) }
+                                answeredFor = directions
+                            },
+                            onDismiss = { answeredFor = directions },
+                        )
                     }
                 }
             }
@@ -244,10 +291,17 @@ fun EditMedScreen(medId: Long, onDone: () -> Unit) {
                     "A photo of the pill and of the bottle label shows on every reminder, so you always know which one to take.",
                     style = MaterialTheme.typography.bodySmall, color = Day.colors.muted,
                 )
+                val film = (original?.form ?: "") == "film" || Regex("""\bfilms?\b""", RegexOption.IGNORE_CASE).containsMatchIn("$dose $directions")
+                val pillLabel = if (film) "Film or wrapper" else "The pill"
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    PhotoSlot("The pill", pillPhoto, { pillPhoto = it }, { viewer.show(pillPhoto, "The pill") }, Modifier.weight(1f))
+                    PhotoSlot(pillLabel, pillPhoto, { pillPhoto = it }, { viewer.show(pillPhoto, pillLabel) }, Modifier.weight(1f))
                     PhotoSlot("Bottle or box label", boxPhoto, { boxPhoto = it }, { viewer.show(boxPhoto, "Bottle or box label") }, Modifier.weight(1f))
                 }
+                ReferencePhotoRow(
+                    med = original,
+                    onView = { name -> viewer.show(name, "Reference photo") },
+                    onFind = { refill -> original?.let { onFindReference(it.id, refill) } },
+                )
             }
 
             // Looks like
@@ -472,7 +526,7 @@ fun EditMedScreen(medId: Long, onDone: () -> Unit) {
                     val m = original ?: return@TextButton
                     scope.launch {
                         c.db.medicationDao().delete(m)
-                        listOf(m.pillPhoto, m.boxPhoto).forEach { PhotoStore.delete(context, it) }
+                        m.photoFiles.forEach { PhotoStore.delete(context, it) }
                         c.scheduler.rescheduleAll()
                         confirmDelete = false
                         onDone()
@@ -551,4 +605,44 @@ internal fun TimeDialog(initialMinutes: Int, is24: Boolean, onDismiss: () -> Uni
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
         text = { TimePicker(state = state) },
     )
+}
+
+/** The confirmed reference photo, with ways to find one or replace it after a refill. */
+@Composable
+private fun ReferencePhotoRow(med: Medication?, onView: (String) -> Unit, onFind: (Boolean) -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Day.colors.card).padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (med == null) {
+            Text(
+                "After you save, you can find a reference photo of this exact product.",
+                style = MaterialTheme.typography.bodySmall, color = Day.colors.muted,
+            )
+            return@Column
+        }
+        if (med.referencePhoto.isNotBlank()) {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                com.daydose.app.ui.components.PhotoThumb(
+                    med.referencePhoto, 72.dp,
+                    Modifier.size(72.dp).clip(RoundedCornerShape(12.dp)),
+                ) { onView(med.referencePhoto) }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("Reference photo", style = MaterialTheme.typography.labelLarge, color = Day.colors.ink)
+                    Text(med.referenceInfo, style = MaterialTheme.typography.bodySmall, color = Day.colors.muted)
+                }
+            }
+            TextButton(onClick = { onFind(true) }) { Text("Update photo for new refill", color = Day.colors.accent) }
+        } else {
+            Text("Reference photo", style = MaterialTheme.typography.labelLarge, color = Day.colors.ink)
+            Text(
+                "Compare your photo with the official picture of this exact product, found by the code on the label or the markings on the pill.",
+                style = MaterialTheme.typography.bodySmall, color = Day.colors.muted,
+            )
+            Row {
+                TextButton(onClick = { onFind(false) }) { Text("Find reference photo", color = Day.colors.accent) }
+                TextButton(onClick = { onFind(true) }) { Text("New refill", color = Day.colors.accent) }
+            }
+        }
+    }
 }

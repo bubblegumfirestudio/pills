@@ -30,9 +30,10 @@ object Backup {
                     put("refillWarnDays", m.refillWarnDays); put("alertStyle", m.alertStyle.name); put("createdAt", m.createdAt)
                     put("pillPhoto", m.pillPhoto); put("boxPhoto", m.boxPhoto)
                     put("rxNumber", m.rxNumber); put("labelDirections", m.labelDirections)
+                    put("ndc", m.ndc); put("form", m.form); put("referencePhoto", m.referencePhoto); put("referenceInfo", m.referenceInfo)
                     m.pharmacyId?.let { put("pharmacyId", it) }
                     m.doctorId?.let { put("doctorId", it) }
-                    photoNames += listOf(m.pillPhoto, m.boxPhoto).filter { it.isNotBlank() }
+                    photoNames += m.photoFiles
                 })
             }
         })
@@ -114,6 +115,10 @@ object Backup {
                 doctorId = if (o.has("doctorId")) o.getLong("doctorId") else null,
                 rxNumber = o.optString("rxNumber"),
                 labelDirections = o.optString("labelDirections"),
+                ndc = o.optString("ndc"),
+                form = o.optString("form"),
+                referencePhoto = safeName(o.optString("referencePhoto")),
+                referenceInfo = o.optString("referenceInfo"),
             )
         }
         val ids = medList.map { it.id }.toSet()
@@ -173,6 +178,7 @@ object Backup {
                 doctorId = m.doctorId?.takeIf { it in contactIds },
                 pillPhoto = m.pillPhoto.takeIf { it in photos } ?: "",
                 boxPhoto = m.boxPhoto.takeIf { it in photos } ?: "",
+                referencePhoto = m.referencePhoto.takeIf { it in photos } ?: "",
             )
         }
         return Parsed(fixedMeds, doseList, bpList, contactList, apptList, photos)
@@ -208,7 +214,7 @@ object Backup {
             dao.insertReadings(data.readings)
             dao.insertAppointments(data.appointments)
         }
-        val keep = data.medications.flatMap { listOf(it.pillPhoto, it.boxPhoto) }.filter { it.isNotBlank() }.toSet()
+        val keep = data.medications.flatMap { it.photoFiles }.toSet()
         PhotoStore.cleanUp(context, keep)
     }
 

@@ -23,6 +23,11 @@ out=$(adb shell am instrument -w -r -e notClass com.daydose.app.RebootSetup $RUN
 echo "$out" >>"$LOG"
 failed=$(echo "$out" | tr -d '\r' | awk '/INSTRUMENTATION_STATUS: test=/{t=substr($0, index($0,"=")+1)} /INSTRUMENTATION_STATUS_CODE: -2/{print t}' | tr '\n' ' ')
 passed=$(echo "$out" | grep -c "INSTRUMENTATION_STATUS_CODE: 0")
+# Label scan results from LabelScanTest, so the text the on-device reader found can be checked.
+echo "$out" | tr -d '\r' | grep "INSTRUMENTATION_STATUS: ocr_" | sort -u | while read -r line; do
+  kv=${line#INSTRUMENTATION_STATUS: ocr_}
+  note "Label scan - ${kv%%=*}" "$(echo "${kv#*=}" | sed 's/%/%25/g')"
+done
 if echo "$out" | grep -q "INSTRUMENTATION_CODE: -1" && [ -z "$failed" ] && ! echo "$out" | grep -q "INSTRUMENTATION_FAILED\|Process crashed"; then
   note "Emulator tests" "All acceptance tests passed ($passed tests)"
 else

@@ -4,7 +4,7 @@ package com.daydose.app.ui.meds
 val CommonMeds = listOf(
     "Acetaminophen", "Albuterol", "Alendronate", "Allopurinol", "Alprazolam", "Amitriptyline", "Amlodipine",
     "Amoxicillin", "Amphetamine", "Anastrozole", "Apixaban", "Aripiprazole", "Aspirin", "Atenolol",
-    "Atorvastatin", "Azithromycin", "Baclofen", "Benazepril", "Bisoprolol", "Budesonide", "Bupropion",
+    "Atorvastatin", "Azithromycin", "Baclofen", "Benazepril", "Bisoprolol", "Budesonide", "Buprenorphine", "Bupropion",
     "Buspirone", "Carvedilol", "Cefdinir", "Celecoxib", "Cephalexin", "Cetirizine", "Chlorthalidone",
     "Ciprofloxacin", "Citalopram", "Clonazepam", "Clonidine", "Clopidogrel", "Cyclobenzaprine",
     "Dapagliflozin", "Diclofenac", "Diltiazem", "Donepezil", "Doxycycline", "Duloxetine", "Empagliflozin",

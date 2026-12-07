@@ -77,6 +77,26 @@ object PhotoStore {
         }.getOrNull()
     }
 
+    /**
+     * Stores a downloaded picture, such as a reference photo, as a new JPEG in private storage.
+     * Returns the file name, or null if the bytes aren't a picture.
+     */
+    suspend fun importBytes(context: Context, bytes: ByteArray): String? = withContext(Dispatchers.IO) {
+        runCatching {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+            if (bounds.outWidth <= 0) return@runCatching null
+            var sample = 1
+            while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= MAX_SIDE) sample *= 2
+            val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
+                ?: return@runCatching null
+            val name = "reference-${UUID.randomUUID()}.jpg"
+            File(dir(context), name).outputStream().use { bmp.compress(Bitmap.CompressFormat.JPEG, 85, it) }
+            bmp.recycle()
+            name
+        }.getOrNull()
+    }
+
     fun delete(context: Context, name: String) {
         file(context, name)?.delete()
     }

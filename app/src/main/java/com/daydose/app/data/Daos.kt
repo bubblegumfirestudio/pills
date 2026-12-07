@@ -23,6 +23,9 @@ interface MedicationDao {
     @Query("SELECT * FROM medications WHERE id = :id")
     suspend fun get(id: Long): Medication?
 
+    @Query("SELECT * FROM medications WHERE id = :id")
+    fun observe(id: Long): Flow<Medication?>
+
     @Query("SELECT * FROM medications")
     suspend fun getAllMeds(): List<Medication>
 

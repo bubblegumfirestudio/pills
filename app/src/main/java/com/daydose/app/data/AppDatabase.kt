@@ -10,7 +10,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [Medication::class, DoseLog::class, BpReading::class, Contact::class, Appointment::class],
-    version = 5,
+    version = 6,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -71,7 +71,17 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
-        val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+        /** Product code, product form and a confirmed reference photo for each medication. */
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE medications ADD COLUMN ndc TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE medications ADD COLUMN form TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE medications ADD COLUMN referencePhoto TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE medications ADD COLUMN referenceInfo TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
+        val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
 
         @Volatile private var instance: AppDatabase? = null
 

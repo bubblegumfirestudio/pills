@@ -37,6 +37,18 @@ jobs:
           set -o pipefail
           ./gradlew --no-daemon testDebugUnitTest 2>&1 | tee -a "$RUNNER_TEMP/gradle.log"
 
+      - name: Report live reference-photo lookup
+        if: always()
+        shell: bash
+        run: |
+          # The DailyMed check prints LIVE lines; show them on the check so they can be read without logs.
+          f=app/build/test-results/testDebugUnitTest/TEST-com.daydose.app.ReferenceLookupTest.xml
+          [ -f "$f" ] || exit 0
+          grep -o 'LIVE [^&]*' "$f" | cut -c1-900 | while read -r line; do
+            echo "::notice title=DailyMed lookup::$(echo "$line" | sed 's/%/%25/g')"
+          done
+          grep -q '<skipped' "$f" && echo "::warning title=DailyMed lookup::Live DailyMed test was skipped (service not reachable)" || true
+
       - name: Build debug APK
         shell: bash
         run: |
