@@ -609,10 +609,14 @@ private fun TakenTimeDialog(initialMinutes: Int, is24: Boolean, onDismiss: () ->
 /** The pill and bottle photos, side by side, each opening full screen when tapped. */
 @Composable
 fun MedPhotos(med: Medication) {
-    if (med.pillPhoto.isBlank() && med.boxPhoto.isBlank()) return
+    if (med.photoFiles.isEmpty()) return
     val viewer = rememberPhotoViewer()
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        listOf(med.pillPhoto to "The pill", med.boxPhoto to "Bottle or box label").filter { it.first.isNotBlank() }.forEach { (name, caption) ->
+        listOf(
+            med.pillPhoto to (if (med.form == "film") "Film or wrapper" else "The pill"),
+            med.boxPhoto to "Bottle or box label",
+            med.referencePhoto to "Reference photo",
+        ).filter { it.first.isNotBlank() }.forEach { (name, caption) ->
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 PhotoThumb(name, 120.dp, onClick = { viewer.show(name, caption) })
                 Text(caption, style = MaterialTheme.typography.labelSmall, color = Day.colors.muted)

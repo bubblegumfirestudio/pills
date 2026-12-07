@@ -5,6 +5,7 @@ import com.daydose.app.data.Medication
 import com.daydose.app.data.PillShape
 import com.daydose.app.data.Schedule
 import com.daydose.app.scan.LabelParser
+import com.daydose.app.scan.ProductForm
 import com.daydose.app.scan.Read
 import com.daydose.app.scan.ScheduleKind
 import org.junit.Assert.assertEquals
@@ -132,6 +133,123 @@ class LabelParserTest {
         assertEquals(Read.MISSING, d.directions.read)
         assertFalse(d.unreadable)
         assertTrue(d.needsAttention)
+    }
+
+    // A two-column pharmacy label for a film, as the text reader returns it: the patient's name,
+    // Rx number, dates and a faded warning sticker sit around the directions. Names are made up.
+    private val filmLabel = arrayOf(
+        "30 pouches", "each containing", "1 sublingual film", "Rx only",
+        "NDC 0378-8767-93",
+        "Buprenorphine and",
+        "JANE Q SAMPLE", "DATE 10/16/26",
+        "100 MAIN ST APT 1 SPRINGFIELD FL 337000000",
+        "BUPRENORPHINE/NALOX 8-2MG SL FILM",
+        "MFG MYLAN",
+        "PLACE 2.5 FILM UNDER",
+        "THE TONGUE DAILY",
+        "Children who accidentally take buprenorphine and naloxone",
+        "RX 2220000-0", "EXPIRATION DATE 10/16/27",
+        "QTY 75",
+        "NO REFILLS - DR. A", "JOHN EXAMPLE, MD",
+        "Walgreens",
+        "(555) 555-0100",
+    )
+
+    @Test fun filmLabelKeepsOnlyTheDirections() {
+        val d = parse(*filmLabel)
+        assertEquals("Place 2.5 film under the tongue daily", d.directions.value)
+        assertEquals("2.5 films", d.dose.value)
+        assertEquals(Read.OK, d.dose.read)
+        assertEquals(ScheduleKind.DAILY, d.schedule.kind)
+        assertEquals(Frequency.DAILY, d.schedule.frequency)
+        assertEquals(1, d.schedule.times.size)
+        assertEquals("8-2 mg", d.strength.value)
+        assertEquals("Buprenorphine/Naloxone", d.name.value)
+        assertEquals("0378-8767-93", d.ndc)
+        assertEquals("Mylan", d.manufacturer)
+        assertEquals(ProductForm.FILM, d.form)
+        assertEquals("2220000-0", d.rxNumber)
+        assertEquals(75, d.quantity)
+    }
+
+    @Test fun exactExampleSentence() {
+        val d = parse("PLACE 2.5 FILMS UNDER THE TONGUE DAILY")
+        assertEquals("Place 2.5 films under the tongue daily", d.directions.value)
+        assertEquals("2.5 films", d.dose.value)
+        assertEquals(ScheduleKind.DAILY, d.schedule.kind)
+    }
+
+    @Test fun directionsWrappedWithFieldsBetweenTheLines() {
+        // Columns read interleaved: the Rx number and expiry land between the two direction lines.
+        val d = parse(
+            "LISINOPRIL 10 MG TABLET",
+            "TAKE 1 TABLET BY MOUTH",
+            "Rx# 6012345",
+            "EVERY MORNING WITH WATER",
+            "Exp: 12/07/27",
+            "JANE Q SAMPLE",
+        )
+        assertEquals("Take 1 tablet by mouth every morning with water", d.directions.value)
+        assertEquals("6012345", d.rxNumber)
+        assertEquals("1 tablet", d.dose.value)
+        assertEquals(ScheduleKind.DAILY, d.schedule.kind)
+    }
+
+    @Test fun fieldsOnTheSameLineAreCutOff() {
+        val d = parse("METFORMIN 500 MG TAB", "TAKE 1 TABLET BY MOUTH TWICE DAILY RX 4471289 EXP 01/02/27")
+        assertEquals("Take 1 tablet by mouth twice daily", d.directions.value)
+        assertEquals("4471289", d.rxNumber)
+    }
+
+    @Test fun threeLineDirections() {
+        val d = parse(
+            "AMOXICILLIN 500MG CAP",
+            "TAKE 1 CAPSULE BY",
+            "MOUTH THREE TIMES A DAY",
+            "UNTIL ALL GONE",
+            "QTY 30",
+        )
+        assertEquals("Take 1 capsule by mouth three times a day until all gone", d.directions.value)
+        assertEquals(3, d.schedule.times.size)
+    }
+
+    @Test fun takeTwoDailyLeavesTheFormBlank() {
+        val d = parse("ZORBATRIX 25 MG", "TAKE TWO DAILY")
+        assertEquals("2", d.dose.value)
+        assertEquals(Read.CHECK, d.dose.read)
+        assertEquals(ScheduleKind.DAILY, d.schedule.kind)
+    }
+
+    @Test fun blurryAmountIsLeftBlankNotGuessed() {
+        // The decimal point was lost: "2 5 FILM". The dose must not become "2 films" or "1 tablet".
+        val lost = parse("BUPRENORPHINE/NALOX 8-2MG SL FILM", "PLACE 2 5 FILM UNDER", "THE TONGUE DAILY")
+        assertEquals("", lost.dose.value)
+        assertEquals(Read.MISSING, lost.dose.read)
+        assertTrue(lost.needsAttention)
+        // The amount is a smudge: no directions can be found, so nothing is filled in.
+        val smudge = parse("BUPRENORPHINE/NALOX 8-2MG SL FILM", "PLACE ?.% FILM UNDER", "THE TONGUE DAILY")
+        assertEquals(Read.MISSING, smudge.dose.read)
+        assertFalse(smudge.schedule.schedulable)
+    }
+
+    @Test fun decimalsAndFractionsArePreserved() {
+        assertEquals("0.5 mL", parse("TAKE .5 ML BY MOUTH DAILY").dose.value)
+        assertEquals("1 1/2 tablets", parse("TAKE 1 1/2 TABLETS BY MOUTH DAILY").dose.value)
+        assertEquals("1/2 tablet", parse("TAKE 1/2 TABLET BY MOUTH AT BEDTIME").dose.value)
+        assertEquals("2 strips", parse("DISSOLVE 2 STRIPS ON THE TONGUE DAILY").dose.value)
+    }
+
+    @Test fun suggestionsFromEditedDirections() {
+        val s = LabelParser.suggestFromDirections("Place 2.5 films under the tongue daily")
+        assertEquals("2.5 films", s.dose.value)
+        assertEquals(ScheduleKind.DAILY, s.schedule.kind)
+        assertEquals(ProductForm.FILM, s.form)
+        val twice = LabelParser.suggestFromDirections("take 2 tablets twice a day")
+        assertEquals("2 tablets", twice.dose.value)
+        assertEquals(2, twice.schedule.times.size)
+        val prn = LabelParser.suggestFromDirections("take 1 tablet as needed for pain")
+        assertEquals(ScheduleKind.AS_NEEDED, prn.schedule.kind)
+        assertEquals(Read.MISSING, LabelParser.suggestFromDirections("as your doctor told you").dose.read)
     }
 
     @Test fun findsExistingMedication() {

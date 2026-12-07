@@ -37,6 +37,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DocumentScanner
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.ImageSearch
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.PhotoLibrary
@@ -92,6 +93,8 @@ import com.daydose.app.ui.components.PillColors
 import com.daydose.app.ui.components.SectionLabel
 import com.daydose.app.ui.components.rememberPhotoViewer
 import com.daydose.app.ui.meds.Chip
+import com.daydose.app.ui.meds.DirectionsUpdateCard
+import com.daydose.app.ui.meds.directionsUpdate
 import com.daydose.app.ui.meds.Stepper
 import com.daydose.app.ui.meds.TimeDialog
 import com.daydose.app.ui.meds.scheduleSummary
@@ -111,7 +114,7 @@ private sealed interface Step {
     data object Reading : Step
     data class Unreadable(val photo: String) : Step
     data class Review(val draft: LabelDraft, val photo: String) : Step
-    data class Saved(val med: Medication, val updated: Boolean) : Step
+    data class Saved(val med: Medication, val updated: Boolean, val productChanged: Boolean) : Step
 }
 
 /**
@@ -119,7 +122,7 @@ private sealed interface Step {
  * an editable draft; nothing is saved and no reminder starts until the person has checked it.
  */
 @Composable
-fun ScanScreen(onDone: () -> Unit, onTypeIn: () -> Unit) {
+fun ScanScreen(onDone: () -> Unit, onTypeIn: () -> Unit, onFindReference: (Long, Boolean) -> Unit = { _, _ -> }) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var step by remember { mutableStateOf<Step>(Step.Intro) }
@@ -205,17 +208,19 @@ fun ScanScreen(onDone: () -> Unit, onTypeIn: () -> Unit) {
                 bottleNumber = added + 1,
                 onBack = { discardPhoto(); step = Step.Intro },
                 onRetake = ::takePhoto,
-                onSaved = { med, updated ->
+                onSaved = { med, updated, productChanged ->
                     added++
-                    step = Step.Saved(med, updated)
+                    step = Step.Saved(med, updated, productChanged)
                 },
             )
             is Step.Saved -> Saved(
                 med = s.med,
                 updated = s.updated,
+                productChanged = s.productChanged,
                 added = added,
                 onNext = ::takePhoto,
                 onDone = onDone,
+                onFindReference = { onFindReference(s.med.id, s.productChanged) },
             )
         }
     }
@@ -360,7 +365,7 @@ private fun Review(
     bottleNumber: Int,
     onBack: () -> Unit,
     onRetake: () -> Unit,
-    onSaved: (Medication, Boolean) -> Unit,
+    onSaved: (Medication, Boolean, Boolean) -> Unit,
 ) {
     val context = LocalContext.current
     val c = context.container
@@ -385,6 +390,8 @@ private fun Review(
     var showAllText by remember { mutableStateOf(false) }
     var askMatch by remember { mutableStateOf<Medication?>(null) }
     var saving by remember { mutableStateOf(false) }
+    // Directions text for which the person already answered the "update dose too?" offer.
+    var answeredFor by remember(draft) { mutableStateOf(draft.directions.value) }
 
     val match = remember(name, meds) { LabelParser.findMatch(name, draft.rxNumber, meds) }
     val unclearOrPrn = draft.schedule.kind == ScheduleKind.AS_NEEDED || draft.schedule.kind == ScheduleKind.UNCLEAR
@@ -393,7 +400,7 @@ private fun Review(
     fun buildMed(base: Medication?): Medication {
         val scheduled = remind && times.isNotEmpty()
         val freq = if (scheduled) frequency else Frequency.AS_NEEDED
-        val units = Regex("""^\s*(\d+)""").find(dose)?.groupValues?.get(1)?.toIntOrNull()?.coerceAtLeast(1) ?: 1
+        val units = Regex("""^\s*(\d+)""").find(dose)?.groupValues?.get(1)?.toIntOrNull()?.coerceAtLeast(1) ?: base?.unitsPerDose ?: 1
         val qty = stock.trim().toIntOrNull()
         val today = LocalDate.now().toEpochDay()
         val nextColor = PillColors.drop(1)[meds.size % (PillColors.size - 1)]
@@ -401,7 +408,7 @@ private fun Review(
         return (base ?: Medication(name = name, startEpochDay = today, color = nextColor, shape = shape, alertStyle = c.settings.current.defaultAlertStyle)).copy(
             name = name.trim(),
             strength = strength.trim(),
-            dose = dose.trim().ifBlank { "1 tablet" },
+            dose = dose.trim(),
             instructions = instructions.trim(),
             frequency = freq,
             times = times.distinct().sorted().joinToString(","),
@@ -415,6 +422,8 @@ private fun Review(
             boxPhoto = photo.ifBlank { base?.boxPhoto.orEmpty() },
             rxNumber = draft.rxNumber.ifBlank { base?.rxNumber.orEmpty() },
             labelDirections = directions.trim(),
+            ndc = draft.ndc.ifBlank { base?.ndc.orEmpty() },
+            form = draft.form.label.ifBlank { base?.form.orEmpty() },
         )
     }
 
@@ -433,7 +442,10 @@ private fun Review(
                 c.db.medicationDao().get(updated.id) ?: updated
             }
             c.scheduler.rescheduleAll()
-            onSaved(saved, into != null)
+            // A refill whose product code differs may look different: offer a new reference photo.
+            val productChanged = into != null && into.ndc.isNotBlank() && draft.ndc.isNotBlank() &&
+                !com.daydose.app.scan.Ndc.same(into.ndc, draft.ndc)
+            onSaved(saved, into != null, productChanged)
         }
     }
 
@@ -532,6 +544,12 @@ private fun Review(
                     ScanField("Strength", strength, { strength = it }, draft.strength.read, strength != draft.strength.value, Modifier.weight(1f), placeholder = "e.g. 10 mg")
                     ScanField("Each dose", dose, { dose = it }, draft.dose.read, dose != draft.dose.value, Modifier.weight(1f), placeholder = "e.g. 1 tablet")
                 }
+                if (draft.dose.read != Read.MISSING && dose == draft.dose.value && dose.isNotBlank()) {
+                    Text(
+                        "Dose filled in from the directions" + (if (draft.dose.read == Read.CHECK) ". The label doesn't say tablets, films or similar, so add that if you like." else ". Please check it."),
+                        style = MaterialTheme.typography.bodySmall, color = Day.colors.muted,
+                    )
+                }
             }
 
             // Directions
@@ -541,6 +559,31 @@ private fun Review(
                     "Directions", directions, { directions = it }, draft.directions.read, directions != draft.directions.value,
                     singleLine = false, placeholder = "e.g. Take 1 tablet by mouth once daily",
                 )
+                if (directions.trim() != answeredFor.trim()) {
+                    val update = remember(directions, dose, frequency, remind, times.size) {
+                        directionsUpdate(directions, dose, if (remind) frequency else Frequency.AS_NEEDED, times.size)
+                    }
+                    update?.let { u ->
+                        DirectionsUpdateCard(
+                            u,
+                            onApply = {
+                                u.dose?.let { dose = it }
+                                when (u.frequency) {
+                                    null -> Unit
+                                    Frequency.AS_NEEDED -> remind = false
+                                    else -> { remind = true; frequency = u.frequency }
+                                }
+                                u.times?.let { t -> times.clear(); times.addAll(t) }
+                                u.daysMask?.let { daysMask = it }
+                                u.intervalDays?.let { interval = it.coerceAtLeast(2) }
+                                answeredFor = directions
+                                // The new values must be checked again before reminders start.
+                                confirmed = false
+                            },
+                            onDismiss = { answeredFor = directions },
+                        )
+                    }
+                }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("With food", "Empty stomach", "Before bed", "With water").forEach { ins ->
                         Chip(ins, instructions.equals(ins, true)) { instructions = if (instructions.equals(ins, true)) "" else ins }
@@ -673,7 +716,7 @@ private fun Review(
                     colors = CheckboxDefaults.colors(checkedColor = Day.colors.accent),
                 )
                 Text(
-                    "I compared the name, strength and directions with the bottle, and they're right.",
+                    "I compared the name, strength, dose, directions and how often with the label, and they're right.",
                     style = MaterialTheme.typography.bodyLarge, color = Day.colors.ink, modifier = Modifier.weight(1f),
                 )
             }
@@ -681,7 +724,8 @@ private fun Review(
         }
 
         val scheduled = remind && times.isNotEmpty() && !(frequency == Frequency.SPECIFIC_DAYS && daysMask == 0)
-        val ready = confirmed && name.isNotBlank() && !saving
+        val needsDose = scheduled && dose.isBlank()
+        val ready = confirmed && name.isNotBlank() && !needsDose && !saving
         Column(
             Modifier.fillMaxWidth().background(Day.colors.background).padding(horizontal = 22.dp, vertical = 12.dp).navigationBarsPadding(),
             verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -694,6 +738,7 @@ private fun Review(
             Text(
                 when {
                     name.isBlank() -> "Add the medicine's name first."
+                    needsDose -> "Add how much to take each time, as written on the label."
                     !confirmed -> "Check the box above once you've compared it with the bottle."
                     scheduled -> "Reminders start after you save."
                     else -> "Saved without scheduled reminders. You can log doses from Today."
@@ -780,7 +825,15 @@ private fun ScanField(
 }
 
 @Composable
-private fun Saved(med: Medication, updated: Boolean, added: Int, onNext: () -> Unit, onDone: () -> Unit) {
+private fun Saved(
+    med: Medication,
+    updated: Boolean,
+    productChanged: Boolean,
+    added: Int,
+    onNext: () -> Unit,
+    onDone: () -> Unit,
+    onFindReference: () -> Unit,
+) {
     val context = LocalContext.current
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp, vertical = 24.dp).navigationBarsPadding(),
@@ -802,10 +855,41 @@ private fun Saved(med: Medication, updated: Boolean, added: Int, onNext: () -> U
             "$added ${if (added == 1) "medicine" else "medicines"} added this time.",
             style = MaterialTheme.typography.bodyMedium, color = Day.colors.muted,
         )
-        Spacer(Modifier.height(12.dp))
+        ReferenceOffer(med, productChanged, onFindReference)
+        Spacer(Modifier.height(4.dp))
         BigButton("Scan next bottle", onNext, leading = { Icon(Icons.Rounded.CameraAlt, contentDescription = null) })
         OutlinedButton(onClick = onDone, shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth().height(56.dp)) {
             Text("I'm done", color = Day.colors.ink, style = MaterialTheme.typography.titleSmall)
+        }
+    }
+}
+
+/** After a label is saved: offer a reference photo of the exact product to compare refills against. */
+@Composable
+private fun ReferenceOffer(med: Medication, productChanged: Boolean, onFind: () -> Unit) {
+    val film = med.form == "film"
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
+            .background(if (productChanged) Day.colors.warnBg else Day.colors.card).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Icon(Icons.Rounded.ImageSearch, contentDescription = null, tint = if (productChanged) Day.colors.warnInk else Day.colors.accent)
+            Text(
+                if (productChanged) "This refill has a different product code" else "Find reference photo",
+                style = MaterialTheme.typography.titleSmall, color = if (productChanged) Day.colors.warnInk else Day.colors.ink,
+            )
+        }
+        Text(
+            when {
+                productChanged -> "The maker may have changed, so it can look different. Update the photo so reminders show what you have now."
+                film -> "See the official picture of this film's package next to your own photo of the wrapper."
+                else -> "See the official picture of this exact pill next to your own photo, so you can tell them apart at a glance."
+            },
+            style = MaterialTheme.typography.bodyMedium, color = if (productChanged) Day.colors.warnInk else Day.colors.muted,
+        )
+        OutlinedButton(onClick = onFind, shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth().height(52.dp)) {
+            Text(if (productChanged) "Update photo for new refill" else "Find reference photo", color = Day.colors.ink, style = MaterialTheme.typography.titleSmall)
         }
     }
 }

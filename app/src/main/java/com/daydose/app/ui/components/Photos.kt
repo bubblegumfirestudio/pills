@@ -70,6 +70,7 @@ fun PhotoThumb(name: String, size: Dp, modifier: Modifier = Modifier, onClick: (
 @Composable
 fun MedImage(med: Medication, size: Dp = 40.dp, modifier: Modifier = Modifier, onDark: Boolean = false) {
     if (med.pillPhoto.isNotBlank()) PhotoThumb(med.pillPhoto, size, modifier)
+    else if (med.referencePhoto.isNotBlank()) PhotoThumb(med.referencePhoto, size, modifier)
     else PillIcon(med.shape, med.color, modifier, size = size, onDark = onDark)
 }
 

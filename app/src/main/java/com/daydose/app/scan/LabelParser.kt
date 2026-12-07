@@ -43,6 +43,21 @@ data class ScheduleGuess(
         }
 }
 
+/** The physical kind of product, which decides how a reference photo can be found. */
+enum class ProductForm(val label: String) {
+    TABLET("tablet"), CAPSULE("capsule"), FILM("film"), LIQUID("liquid"), OTHER("other"), UNKNOWN("");
+
+    /** Tablets and capsules carry printed markings (an imprint) that identify the exact product. */
+    val hasImprint: Boolean get() = this == TABLET || this == CAPSULE || this == UNKNOWN
+
+    companion object {
+        fun of(label: String) = entries.firstOrNull { it.label.equals(label, true) && label.isNotBlank() } ?: UNKNOWN
+    }
+}
+
+/** Dose and schedule worked out from a line of directions, offered to the person to confirm. */
+data class DirectionsSuggestion(val dose: Scanned, val schedule: ScheduleGuess, val form: ProductForm)
+
 /** An editable first draft of a medication, filled in from the text on a prescription label. */
 data class LabelDraft(
     val name: Scanned,
@@ -59,6 +74,12 @@ data class LabelDraft(
     val pharmacy: String = "",
     val shape: PillShape? = null,
     val lines: List<String> = emptyList(),
+    /** The product code (NDC) printed on the label, as read, or blank. */
+    val ndc: String = "",
+    /** The maker named on the label, such as "Teva", or blank. */
+    val manufacturer: String = "",
+    /** The kind of product: tablet, capsule, film and so on. */
+    val form: ProductForm = ProductForm.UNKNOWN,
 ) {
     /** True when nothing useful could be read, so the person should retake the photo or type it in. */
     val unreadable: Boolean get() = name.read == Read.MISSING && directions.read == Read.MISSING
@@ -83,18 +104,65 @@ object LabelParser {
 
     private const val UNIT = """(?:MG|MCG|µG|UG|G|GM|ML|%|UNITS?|IU|MEQ)"""
     private val STRENGTH = Regex(
-        """(\d+(?:[.,]\d+)?(?:\s*/\s*\d+(?:[.,]\d+)?)?)\s*($UNIT)(?:\s*/\s*(\d+(?:\.\d+)?\s*)?(ML|ACT|SPRAY|HR))?(?![A-Z])""", IC,
+        """(\d+(?:[.,]\d+)?(?:\s*[/-]\s*\d+(?:[.,]\d+)?)?)\s*($UNIT)(?:\s*/\s*(\d+(?:\.\d+)?\s*)?(ML|ACT|SPRAY|HR))?(?![A-Z])""", IC,
     )
-    private val FORM = Regex("""\b(TABLETS?|TABS?|CAPSULES?|CAPS?|SOLN|SOLUTION|SUSP|SUSPENSION|LIQUID|SYRUP|ELIXIR|DROPS?|OPHTH|INJ|INJECTION|PEN|SYRINGE|INHALER|HFA|CREAM|OINTMENT|PATCH|ER|XR|DR|SR|ODT|CHEW)\b""", IC)
+    private val FORM = Regex("""\b(TABLETS?|FILMS?|TABS?|CAPSULES?|CAPS?|SOLN|SOLUTION|SUSP|SUSPENSION|LIQUID|SYRUP|ELIXIR|DROPS?|OPHTH|INJ|INJECTION|PEN|SYRINGE|INHALER|HFA|CREAM|OINTMENT|PATCH|ER|XR|DR|SR|ODT|CHEW)\b""", IC)
     private val VERBS = """TAKE|GIVE|APPLY|INSTILL|INHALE|USE|PLACE|INSERT|CHEW|DISSOLVE|SPRAY|INJECT|SWALLOW|PUT|RUB"""
-    private val DIRECTIONS_START = Regex("""\b($VERBS)\b\s+(\d|ONE|TWO|THREE|FOUR|HALF|A|AN|1/2|½|\()""", IC)
+    private val DIRECTIONS_START = Regex("""\b($VERBS)\b\s+(\d|\.\d|ONE|TWO|THREE|FOUR|HALF|A|AN|1/2|½|\()""", IC)
     private val FIELD_LINE = Regex(
         """^\s*(QTY|QUANTITY|RX\b|RX#|REFILL|NO REFILL|DR\b|DR\.|PRESCRIBER|PRESCRIBED|DATE|FILLED|FILL DATE|DISCARD|USE BY|USE BEFORE|EXP|MFG|MFR|NDC|ORIG|PHARMACIST|RPH|CAUTION|WARNING|FEDERAL LAW|GENERIC|SUBSTITUTED|PH\b|PHONE|TEL\b|\(\d{3}\)|\d{3}[-. ]\d{3}[-. ]\d{4})""", IC,
     )
-    private val DOSE = Regex(
-        """\b(?:$VERBS)\s+(\d+(?:\.\d+)?|1/2|½|ONE|TWO|THREE|FOUR|FIVE|HALF(?:\s+A)?|A|AN)\s+(TABLETS?|TABS?|CAPSULES?|CAPS?|PUFFS?|DROPS?|SPRAYS?|ML|MLS|TEASPOONS?|TSP|TABLESPOONS?|UNITS?|PATCH(?:ES)?|PACKETS?|SUPPOSITOR(?:Y|IES)|PILLS?|INHALATIONS?|VIALS?|APPLICATIONS?|GRAMS?)\b""",
+    /** How much to take: "2.5", "1 1/2", "1/2", "two", "half a". */
+    private const val AMOUNT = """(\d+\s+1/2|\d+(?:\.\d+)?|\.\d+|1/2|½|ONE AND (?:A )?HALF|ONE|TWO|THREE|FOUR|FIVE|SIX|HALF(?:\s+(?:OF\s+)?A)?|A|AN)"""
+    private const val DOSE_UNIT = """(TABLETS?|TABS?|CAPLETS?|CAPSULES?|CAPS?|SOFTGELS?|FILMS?|STRIPS?|PUFFS?|DROPS?|SPRAYS?|ML|MLS|TEASPOONS?|TEASPOONFULS?|TSP|TABLESPOONS?|TBSP|UNITS?|PATCH(?:ES)?|PACKETS?|SACHETS?|SUPPOSITOR(?:Y|IES)|PILLS?|LOZENGES?|TROCHES?|WAFERS?|PIECES?|INHALATIONS?|VIALS?|AMPULES?|APPLICATIONS?|APPLICATORFULS?|GRAMS?|G|MG|MCG)"""
+    private val DOSE = Regex("""\b(?:$VERBS)\s+$AMOUNT\s+$DOSE_UNIT\b""", IC)
+    /** "Take two daily": an amount with no form written next to it. */
+    private val DOSE_NO_UNIT = Regex(
+        """\b(?:$VERBS)\s+(\d+(?:\.\d+)?|1/2|½|ONE|TWO|THREE|FOUR|FIVE|SIX|HALF)\s+(?=(?:BY|DAILY|ONCE|TWICE|EVERY|AT|IN|WITH|EACH|NIGHTLY|UNDER|INTO|ORALLY|SUBLINGUALLY|THREE TIMES|FOUR TIMES|TIMES)\b)""", IC,
+    )
+    /** Label text that never belongs in the directions: numbers, dates and other printed fields. */
+    private val FIELD_TOKEN = Regex(
+        """\bRX\b|\bRX#|#\s*\d|\bQTY\b|\bQUANTITY\b|\bEXP(?:IRES?|IRATION|\.)?\b|\bDATE\b|\bFILLED\b|\bFILL\b|\bREFILLS?\b|\bNDC\b|\bDISCARD\b|\bUSE (?:BY|BEFORE)\b|\bBEST BY\b|\bMFG\b|\bMFR\b|\bMANUFACTURED\b|\bDR\.\s|\bPRESCRIBER\b|\bPRESCRIBED\b|\bPHARMACIST\b|\bRPH\b|\bLOT\b|\bORIG\b|\b\d{1,2}/\d{1,2}/\d{2,4}\b|\b\d{1,2}-\d{1,2}-\d{2,4}\b|\b\d{5,}\b|\(\d{3}\)|\b\d{3}[-. ]\d{3}[-. ]\d{4}\b""",
         IC,
     )
+    /** Words that appear in directions. A wrapped line made mostly of these is still the directions. */
+    private val DIRECTION_WORDS = (
+        "TAKE GIVE APPLY INSTILL INHALE USE PLACE INSERT CHEW DISSOLVE SPRAY INJECT SWALLOW PUT RUB DRINK MIX SHAKE WELL LET " +
+            "TABLET TABLETS TAB TABS CAPLET CAPLETS CAPSULE CAPSULES CAP CAPS SOFTGEL SOFTGELS FILM FILMS STRIP STRIPS PUFF PUFFS DROP DROPS " +
+            "SPRAYS ML MLS TEASPOON TEASPOONS TEASPOONFUL TSP TABLESPOON TABLESPOONS UNIT UNITS PATCH PATCHES PACKET PACKETS PILL PILLS " +
+            "LOZENGE LOZENGES TROCHE TROCHES WAFER WAFERS PIECE PIECES SUPPOSITORY SUPPOSITORIES GRAM GRAMS APPLICATION APPLICATIONS " +
+            "INHALATION INHALATIONS VIAL VIALS DOSE DOSES SACHET SACHETS ONE TWO THREE FOUR FIVE SIX HALF A AN " +
+            "BY MOUTH ORALLY ORAL UNDER THE TONGUE SUBLINGUALLY SUBLINGUAL BETWEEN CHEEK CHEEKS GUM GUMS INTO EACH EYE EYES EAR EARS " +
+            "NOSTRIL NOSTRILS NOSE SKIN AFFECTED AREA AREAS TOPICALLY THINLY THIN LAYER VAGINALLY RECTALLY SUBCUTANEOUSLY THIGH ABDOMEN ARM LUNGS " +
+            "AND OR TO OF IN ON AT FOR WITH WITHOUT BEFORE AFTER DURING EVERY PER THEN UNTIL AS IF WHEN UP MORE THAN DAY DAYS DAILY " +
+            "ONCE TWICE TIMES TIME HOURS HOUR HRS HR WEEK WEEKS WEEKLY MONTH MONTHLY MORNING MORNINGS EVENING EVENINGS NIGHT NIGHTLY BEDTIME NOON " +
+            "MEALS MEAL FOOD BREAKFAST LUNCH DINNER SUPPER WATER GLASS FULL EMPTY STOMACH NEEDED NECESSARY REQUIRED DIRECTED " +
+            "PAIN NAUSEA VOMITING SLEEP ANXIETY BLOOD PRESSURE SUGAR CHEST HEADACHE MIGRAINE FEVER ITCHING ITCH ALLERGIES ALLERGY COUGH " +
+            "SHORTNESS BREATH WHEEZING CONSTIPATION DIARRHEA HEARTBURN SWELLING INFECTION MUSCLE SPASMS SPASM " +
+            "ALL GONE FINISHED COMPLETELY WHOLE CRUSH MINUTES MINUTE OTHER SECOND ALTERNATING " +
+            "MONDAY TUESDAY WEDNESDAY THURSDAY FRIDAY SATURDAY SUNDAY MONDAYS TUESDAYS WEDNESDAYS THURSDAYS FRIDAYS SATURDAYS SUNDAYS " +
+            "AM PM QD BID TID QID PRN QHS HS PO SL"
+        ).split(' ').toSet()
+    /** A line ending with one of these is clearly cut off mid-sentence. */
+    private val DANGLING = setOf(
+        "UNDER", "THE", "A", "AN", "BY", "AND", "OR", "TO", "OF", "IN", "ON", "AT", "FOR", "WITH", "WITHOUT", "EVERY", "EACH",
+        "PER", "INTO", "BETWEEN", "BEFORE", "AFTER", "AS", "TAKE", "PLACE", "USE", "APPLY", "TIMES", "ONCE", "TWICE", "THEN", "UNTIL",
+    )
+    /** Words that can open the next line of a sentence that already says how often. */
+    private val CONTINUES = setOf(
+        "WITH", "WITHOUT", "FOR", "AS", "AND", "OR", "BEFORE", "AFTER", "AT", "IN", "UNTIL", "IF", "WHEN", "THEN", "ON", "EVERY",
+        "BY", "UNDER", "INTO", "TO", "DAILY", "ONCE", "TWICE", "NIGHTLY", "EACH", "DURING", "BETWEEN", "MOUTH", "ORALLY", "TONGUE",
+        "SUBLINGUALLY", "DAY", "DAYS", "HOURS", "WEEK", "MORNING", "EVENING", "NIGHT", "BEDTIME", "MEALS", "FOOD", "PRN", "QHS",
+    )
+    private val FREQUENCY_WORDS = Regex(
+        """\bDAILY\b|\bONCE\b|\bTWICE\b|\bTIMES\b|\bEVERY\b|\bNIGHTLY\b|\bWEEKLY\b|\bBEDTIME\b|AS NEEDED|\bPRN\b|\bQHS\b|\bBID\b|\bTID\b|\bQID\b|\bQD\b|A DAY\b|AT NIGHT|IN THE (?:MORNING|EVENING)""",
+        IC,
+    )
+    private val NDC = Regex(
+        """\bNDC\b\s*(?:NO\.?|#|:)?\s*[:#]?\s*(\d{4,5}\s*-\s*\d{3,4}\s*-\s*\d{1,2}|\d{10,11})|\b(\d{5}-\d{4}-\d{2}|\d{4}-\d{4}-\d{2}|\d{5}-\d{3}-\d{2}|\d{5}-\d{4}-\d{1})\b""",
+        IC,
+    )
+    private val MAKER = Regex("""\b(?:MFG|MFR|MANUFACTURER|MANUFACTURED BY|MAKER|MADE BY|GENERIC FOR|MFD BY)\b\s*[:.]?\s*([A-Z][A-Z0-9 &.'-]{1,30})""", IC)
     private val AS_NEEDED = Regex("""AS NEEDED|\bPRN\b|IF NEEDED|WHEN NEEDED|AS REQUIRED|IF REQUIRED|NEEDED FOR|AS NECESSARY""", IC)
     private val UNCLEAR = Regex("""AS DIRECTED|\bTHEN\b|TAPER|DECREASE|INCREASE BY|SLIDING SCALE|PER PACKAGE|SEE PACKAGE|PER INSTRUCTIONS|PER DOCTOR|AS INSTRUCTED|UP TO \d|MAY REPEAT|ALTERNATE""", IC)
     private val EVERY_OTHER_DAY = Regex("""EVERY OTHER DAY|EVERY SECOND DAY|\bQOD\b""", IC)
@@ -126,12 +194,12 @@ object LabelParser {
     private val NOT_A_NAME = setOf(
         "TAKE", "QTY", "QUANTITY", "RX", "REFILL", "REFILLS", "DR", "DATE", "FILLED", "NDC", "MFG", "GENERIC", "FOR",
         "BY", "MOUTH", "ORAL", "EACH", "TABLET", "TABLETS", "TAB", "TABS", "CAPSULE", "CAPSULES", "CAP", "CAPS", "THE",
-        "AND", "OF", "WITH", "USE", "DAILY", "PHARMACY", "PATIENT", "NAME", "DISCARD", "AFTER", "EXP", "SUBSTITUTED",
+        "AND", "OF", "WITH", "USE", "DAILY", "PHARMACY", "FILM", "FILMS", "SUBLINGUAL", "BUCCAL", "PATIENT", "NAME", "DISCARD", "AFTER", "EXP", "SUBSTITUTED",
     )
 
     /** Fixes common OCR slips: a lowercase L or capital I read in place of the number 1. */
     private fun clean(line: String): String = line
-        .replace(Regex("""(?<![A-Za-z])[lI|](?=\s+(?:TAB|CAP|PUFF|DROP|SPRAY|TIME|PILL))""", IC), "1")
+        .replace(Regex("""(?<![A-Za-z])[lI|](?=\s+(?:TAB|CAP|PUFF|DROP|SPRAY|TIME|PILL|FILM))""", IC), "1")
         .replace(Regex("""\s+"""), " ")
         .trim()
 
@@ -146,7 +214,9 @@ object LabelParser {
         val strength = findStrength(nameLine, others)
         val formSource = listOfNotNull(nameLine, directions.takeIf { it.isNotBlank() }).joinToString(" ")
         val shape = shapeFor(formSource)
-        val dose = findDose(directions, formSource)
+        val form = formFor(formSource)
+        val repaired = directionsWereRepaired(rawLines)
+        val dose = findDose(directions, repaired)
         val schedule = if (directions.isBlank()) {
             ScheduleGuess(ScheduleKind.UNCLEAR, read = Read.MISSING, summary = "We couldn't find the directions on this photo.")
         } else scheduleFor(directions, today)
@@ -180,28 +250,92 @@ object LabelParser {
             pharmacy = lines.firstOrNull { PHARMACY.containsMatchIn(it) }?.let(::titleCase).orEmpty(),
             shape = shape,
             lines = lines,
+            ndc = NDC.find(all)?.let { m -> (m.groupValues[1].ifBlank { m.groupValues[2] }).replace(" ", "") }.orEmpty(),
+            manufacturer = MAKER.find(all)?.groupValues?.get(1)?.trim(' ', '.', ',', '-')
+                ?.split(' ')?.take(3)?.joinToString(" ")?.let(::titleCase).orEmpty(),
+            form = form,
         )
     }
 
-    /** The directions start at a verb such as "Take 1" and may wrap onto a few more lines. */
+    /**
+     * Works out the dose and schedule from directions alone, for when someone edits the directions
+     * by hand. The person is always asked before the result replaces anything.
+     */
+    fun suggestFromDirections(directions: String, today: DayOfWeek = DayOfWeek.MONDAY): DirectionsSuggestion {
+        val text = clean(directions)
+        val schedule = if (text.isBlank()) ScheduleGuess(ScheduleKind.UNCLEAR, read = Read.MISSING) else scheduleFor(text, today)
+        return DirectionsSuggestion(findDose(text, repaired = false), schedule, formFor(text))
+    }
+
+    /** True when the l-for-1 OCR repair changed the directions, so the dose deserves a second look. */
+    private fun directionsWereRepaired(rawLines: List<String>): Boolean =
+        rawLines.any { Regex("""\b(?:$VERBS)\s+[lI|]\s+""", IC).containsMatchIn(it) }
+
+    /**
+     * The directions start at a verb such as "Take 1" and may wrap onto a few more lines. Only
+     * the directions are kept: Rx numbers, dates, quantities and names printed beside or below
+     * them are cut off, even when the label's columns are read interleaved with the directions.
+     */
     private fun findDirections(lines: List<String>): Pair<String, Set<Int>>? {
         val start = lines.indexOfFirst { DIRECTIONS_START.containsMatchIn(it) }
         if (start < 0) return null
         val first = lines[start]
-        val parts = mutableListOf(first.substring(DIRECTIONS_START.find(first)!!.range.first))
+        val (firstPart, firstCut) = cutAtField(first.substring(DIRECTIONS_START.find(first)!!.range.first))
+        val parts = mutableListOf(firstPart)
         val used = mutableSetOf(start)
         var i = start + 1
-        while (i < lines.size && used.size < 4) {
+        var skipped = 0
+        while (!firstCut && i < lines.size && used.size < 5 && parts.sumOf { it.length } < 220) {
             val l = lines[i]
-            if (FIELD_LINE.containsMatchIn(l) || DIRECTIONS_START.containsMatchIn(l) || STRENGTH.containsMatchIn(l)) break
-            if (QTY.containsMatchIn(l) || RX.containsMatchIn(l) || REFILLS.containsMatchIn(l)) break
-            // A short line that is only a name, such as the patient's, usually ends the directions.
-            if (parts.last().endsWith(".") && !l.first().isLowerCase()) break
-            parts += l
+            // A line that is only a label field (Rx number, date, quantity) may sit between two
+            // wrapped direction lines when the label has two columns. Step over a couple of them.
+            if (isFieldLine(l)) {
+                if (++skipped > 2) break
+                i++
+                continue
+            }
+            if (DIRECTIONS_START.containsMatchIn(l) || STRENGTH.containsMatchIn(l)) break
+            val (part, cut) = cutAtField(l)
+            if (part.isBlank()) break
+            val soFar = parts.joinToString(" ")
+            if (!continuesDirections(soFar, part)) break
+            parts += part
             used += i
+            skipped = 0
             i++
+            if (cut) break
         }
-        return parts.joinToString(" ").trim().trimEnd('.', ',') to used
+        val text = parts.joinToString(" ").replace(Regex("""\s+"""), " ").trim().trimEnd('.', ',', ';', ':', '-')
+        return text to used
+    }
+
+    /** Cuts a line where label fields begin. Returns what's left and whether anything was cut. */
+    private fun cutAtField(line: String): Pair<String, Boolean> {
+        val m = FIELD_TOKEN.find(line) ?: return line.trim() to false
+        return line.substring(0, m.range.first).trim().trimEnd('-', ',', ':', ';') to true
+    }
+
+    private fun isFieldLine(line: String): Boolean {
+        if (FIELD_LINE.containsMatchIn(line)) return true
+        val m = FIELD_TOKEN.find(line) ?: return false
+        return line.substring(0, m.range.first).isBlank()
+    }
+
+    private fun words(text: String) = text.uppercase().split(Regex("""[^A-Z0-9/.½]+""")).filter { it.isNotBlank() }
+
+    /** Whether a following line reads as more of the same directions. */
+    private fun continuesDirections(soFar: String, next: String): Boolean {
+        val nextWords = words(next).filter { w -> w.any { it.isLetter() } }
+        if (nextWords.isEmpty()) return false
+        val known = nextWords.count { it.trimEnd('.') in DIRECTION_WORDS }
+        val ratio = known.toFloat() / nextWords.size
+        val dangling = words(soFar).lastOrNull()?.trimEnd('.') in DANGLING && !soFar.trimEnd().endsWith(".")
+        if (dangling) return ratio >= 0.5f
+        // Once the directions say how often, only a clear continuation ("with food") is added.
+        if (FREQUENCY_WORDS.containsMatchIn(soFar) || soFar.trimEnd().endsWith(".")) {
+            return nextWords.first().trimEnd('.') in CONTINUES && ratio >= 0.6f
+        }
+        return ratio >= 0.6f
     }
 
     private fun findName(lines: List<String>): Pair<Scanned, String?> {
@@ -210,7 +344,7 @@ object LabelParser {
             val hit = knownIn(line) ?: return@mapNotNull null
             Triple(hit, line, (if (STRENGTH.containsMatchIn(line)) 2 else 0) + (if (FORM.containsMatchIn(line)) 1 else 0))
         }.maxByOrNull { it.third }
-        if (known != null) return Scanned(known.first, Read.OK) to known.second
+        if (known != null) return Scanned(withPartner(known.first, known.second), Read.OK) to known.second
 
         // 2. A line that looks like a drug line: words followed by a strength or a dosage form.
         val candidates = lines.filter { (STRENGTH.containsMatchIn(it) || FORM.containsMatchIn(it)) && !FIELD_LINE.containsMatchIn(it) && !QTY.containsMatchIn(it) }
@@ -220,11 +354,34 @@ object LabelParser {
                 .map { it.filter { ch -> ch.isLetter() } }
                 .filter { it.length >= 3 && it.uppercase() !in NOT_A_NAME }
             if (words.isEmpty()) continue
+            // A combination such as "BUPRENORPHINE/NALOX" keeps both parts.
+            COMBO.find(line.substring(0, cut))?.let { m ->
+                val combo = expand(m.groupValues[1]) + "/" + expand(m.groupValues[2])
+                return Scanned(combo, Read.CHECK) to line
+            }
             val raw = words.take(3).joinToString(" ")
             val fuzzy = fuzzyKnown(words.first())
             return Scanned(fuzzy ?: titleCase(raw), Read.CHECK) to line
         }
         return Scanned.Missing to null
+    }
+
+    private val COMBO = Regex("""\b([A-Z]{4,})\s*/\s*([A-Z]{3,})\b""", IC)
+
+    /** Pharmacy abbreviations for the second half of a combination product. */
+    private val ABBREVIATIONS = mapOf(
+        "NALOX" to "Naloxone", "APAP" to "Acetaminophen", "ACETAMIN" to "Acetaminophen", "HCTZ" to "Hydrochlorothiazide",
+        "HCT" to "Hydrochlorothiazide", "CLAV" to "Clavulanate", "CLAVUL" to "Clavulanate", "SMX" to "Sulfamethoxazole", "TMP" to "Trimethoprim",
+    )
+
+    private fun expand(word: String): String = ABBREVIATIONS[word.uppercase()] ?: fuzzyKnown(word) ?: titleCase(word)
+
+    /** Adds the second ingredient when the label prints a combination, such as "X/Y" or "X AND Y". */
+    private fun withPartner(known: String, line: String): String {
+        val m = Regex("""\b${Regex.escape(known.uppercase())}\s*(?:/|-|\bAND\b|&)\s*([A-Z]{3,})\b""").find(line.uppercase()) ?: return known
+        val partner = m.groupValues[1]
+        if (partner in NOT_A_NAME || FORM.matches(partner)) return known
+        return "$known/${expand(partner)}"
     }
 
     private fun knownIn(line: String): String? {
@@ -273,7 +430,7 @@ object LabelParser {
     }
 
     private fun formatStrength(m: MatchResult): String {
-        val num = m.groupValues[1].replace(',', '.').replace(Regex("""\s*/\s*"""), "/")
+        val num = m.groupValues[1].replace(',', '.').replace(Regex("""\s*/\s*"""), "/").replace(Regex("""\s*-\s*"""), "-")
         val unit = when (val u = m.groupValues[2].uppercase()) {
             "ML" -> "mL"; "UG", "µG" -> "mcg"; "GM" -> "g"; "UNIT", "UNITS" -> "units"; "IU" -> "IU"; "MEQ" -> "mEq"; "%" -> "%"
             else -> u.lowercase()
@@ -284,45 +441,61 @@ object LabelParser {
         return if (unit == "%") "$num%$suffix" else "$num $unit$suffix"
     }
 
-    private fun findDose(directions: String, formSource: String): Scanned {
+    /**
+     * The amount and form written in the directions, such as "2.5 films". Decimals and the
+     * label's own form are kept. "Take two daily" gives "2" with no form. When the amount can't
+     * be read, the dose is left blank rather than guessed.
+     */
+    private fun findDose(directions: String, repaired: Boolean): Scanned {
+        if (directions.isBlank()) return Scanned.Missing
         DOSE.find(directions)?.let { m ->
-            val amount = when (val a = m.groupValues[1].uppercase()) {
-                "ONE", "A", "AN" -> "1"; "TWO" -> "2"; "THREE" -> "3"; "FOUR" -> "4"; "FIVE" -> "5"
-                "HALF", "HALF A", "½" -> "1/2"
-                else -> a
-            }
-            return Scanned("$amount ${unitWord(m.groupValues[2], amount)}", Read.OK)
+            val amount = amount(m.groupValues[1])
+            return Scanned("$amount ${unitWord(m.groupValues[2], amount)}", if (repaired) Read.CHECK else Read.OK)
         }
-        val form = defaultUnit(formSource)
-        return Scanned("1 $form", if (directions.isBlank()) Read.MISSING else Read.CHECK)
+        DOSE_NO_UNIT.find(directions)?.let { m ->
+            return Scanned(amount(m.groupValues[1]), Read.CHECK)
+        }
+        return Scanned.Missing
+    }
+
+    private fun amount(raw: String): String = when (val a = raw.uppercase().replace(Regex("""\s+"""), " ").trim()) {
+        "ONE", "A", "AN" -> "1"; "TWO" -> "2"; "THREE" -> "3"; "FOUR" -> "4"; "FIVE" -> "5"; "SIX" -> "6"
+        "HALF", "HALF A", "HALF OF A", "½" -> "1/2"
+        "ONE AND HALF", "ONE AND A HALF" -> "1 1/2"
+        else -> if (a.startsWith(".")) "0$a" else a
     }
 
     private fun unitWord(raw: String, amount: String): String {
-        val singular = when (val u = raw.uppercase().trimEnd('S')) {
-            "TABLET", "TAB" -> "tablet"; "CAPSULE", "CAP" -> "capsule"; "PUFF" -> "puff"; "DROP" -> "drop"
-            "SPRAY" -> "spray"; "ML", "MLS" -> "mL"; "TEASPOON", "TSP" -> "teaspoon"; "TABLESPOON" -> "tablespoon"
-            "UNIT" -> "unit"; "PATCH", "PATCHE" -> "patch"; "PACKET" -> "packet"; "PILL" -> "pill"
-            "SUPPOSITORY", "SUPPOSITORIE" -> "suppository"; "INHALATION" -> "inhalation"; "VIAL" -> "vial"
-            "APPLICATION" -> "application"; "GRAM" -> "gram"
+        val u = raw.uppercase()
+        val singular = when (u.trimEnd('S').ifBlank { u }) {
+            "TABLET", "TAB" -> "tablet"; "CAPLET" -> "caplet"; "CAPSULE", "CAP" -> "capsule"; "SOFTGEL" -> "softgel"
+            "FILM" -> "film"; "STRIP" -> "strip"; "PUFF" -> "puff"; "DROP" -> "drop"
+            "SPRAY" -> "spray"; "ML", "MLS", "M" -> "mL"; "TEASPOON", "TEASPOONFUL", "TSP" -> "teaspoon"; "TABLESPOON", "TBSP" -> "tablespoon"
+            "UNIT" -> "unit"; "PATCH", "PATCHE" -> "patch"; "PACKET" -> "packet"; "SACHET" -> "sachet"; "PILL" -> "pill"
+            "SUPPOSITORY", "SUPPOSITORIE" -> "suppository"; "INHALATION" -> "inhalation"; "VIAL" -> "vial"; "AMPULE" -> "ampule"
+            "APPLICATION" -> "application"; "APPLICATORFUL" -> "applicatorful"; "GRAM", "G" -> "gram"
+            "LOZENGE" -> "lozenge"; "TROCHE" -> "troche"; "WAFER" -> "wafer"; "PIECE" -> "piece"
+            "MG" -> "mg"; "MCG" -> "mcg"
             else -> u.lowercase()
         }
         val one = amount == "1" || amount == "1/2" || amount == "0.5"
         return when {
-            one || singular == "mL" -> singular
+            one || singular == "mL" || singular == "mg" || singular == "mcg" -> singular
             singular == "patch" -> "patches"
             singular == "suppository" -> "suppositories"
             else -> singular + "s"
         }
     }
 
-    private fun defaultUnit(text: String): String {
+    private fun formFor(text: String): ProductForm {
         val t = text.uppercase()
         return when {
-            Regex("""\bCAP""").containsMatchIn(t) -> "capsule"
-            Regex("""DROP|OPHTH""").containsMatchIn(t) -> "drop"
-            Regex("""SOLN|SOLUTION|SUSP|LIQUID|SYRUP|ELIXIR""").containsMatchIn(t) -> "mL"
-            Regex("""INHALER|HFA""").containsMatchIn(t) -> "puff"
-            else -> "tablet"
+            Regex("""\bFILMS?\b|\bSTRIPS?\b""").containsMatchIn(t) -> ProductForm.FILM
+            Regex("""\bCAP(SULE)?S?\b|\bSOFTGELS?\b""").containsMatchIn(t) -> ProductForm.CAPSULE
+            Regex("""\bTAB(LET)?S?\b|\bCAPLETS?\b|\bODT\b""").containsMatchIn(t) -> ProductForm.TABLET
+            Regex("""SOLN|SOLUTION|SUSP|LIQUID|SYRUP|ELIXIR""").containsMatchIn(t) -> ProductForm.LIQUID
+            Regex("""DROP|OPHTH|INHALER|HFA|CREAM|OINTMENT|PATCH|\bINJ|PEN\b|SYRINGE|SPRAY|GEL\b""").containsMatchIn(t) -> ProductForm.OTHER
+            else -> ProductForm.UNKNOWN
         }
     }
 

@@ -44,6 +44,30 @@ object LabelReader {
         }
     }
 
+    /**
+     * Reads the letters and numbers stamped on a pill, to start a search by markings. Markings are
+     * tiny and often faint, so the result is only a suggestion for the person to correct.
+     */
+    suspend fun readMarkings(context: Context, photo: Uri): String = withContext(Dispatchers.Default) {
+        val bitmap = runCatching { decode(context, photo) }.getOrNull() ?: return@withContext ""
+        val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+        try {
+            val seen = linkedSetOf<String>()
+            for (degrees in listOf(0, 90, 180, 270)) {
+                val text = recognize(recognizer, bitmap, degrees) ?: continue
+                text.textBlocks.flatMap { it.lines }.flatMap { it.elements }.map { it.text.uppercase() }
+                    .map { it.filter { ch -> ch.isLetterOrDigit() } }
+                    .filter { it.length in 1..8 }
+                    .forEach { seen += it }
+                if (seen.isNotEmpty()) break
+            }
+            seen.take(4).joinToString(" ")
+        } finally {
+            recognizer.close()
+            bitmap.recycle()
+        }
+    }
+
     private suspend fun recognize(recognizer: com.google.mlkit.vision.text.TextRecognizer, bitmap: Bitmap, degrees: Int): Text? =
         suspendCancellableCoroutine { cont ->
             val image = InputImage.fromBitmap(bitmap, degrees)

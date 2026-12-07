@@ -68,12 +68,28 @@ data class Medication(
      */
     @ColumnInfo(defaultValue = "0")
     val scheduleSince: Long = 0,
+    /** Product code (NDC) printed on the label, used to find the exact product's reference photo. */
+    @ColumnInfo(defaultValue = "")
+    val ndc: String = "",
+    /** Kind of product as a word: tablet, capsule, film, liquid, other, or blank if unknown. */
+    @ColumnInfo(defaultValue = "")
+    val form: String = "",
+    /** A reference photo of the exact product that the person confirmed matches theirs, or blank. */
+    @ColumnInfo(defaultValue = "")
+    val referencePhoto: String = "",
+    /** Where the reference photo came from and what it shows, such as the maker and markings. */
+    @ColumnInfo(defaultValue = "")
+    val referenceInfo: String = "",
 ) {
     val timeList: List<Int>
         get() = times.split(',').mapNotNull { it.trim().toIntOrNull() }.sorted()
 
     val displayName: String
         get() = if (strength.isBlank()) name else "$name $strength"
+
+    /** Every stored photo file this medication points to. */
+    val photoFiles: List<String>
+        get() = listOf(pillPhoto, boxPhoto, referencePhoto).filter { it.isNotBlank() }
 }
 
 @Entity(

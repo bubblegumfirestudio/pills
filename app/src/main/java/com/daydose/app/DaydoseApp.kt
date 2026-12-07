@@ -23,7 +23,7 @@ class DaydoseApp : Application() {
         appScope.launch { container.scheduler.rescheduleAll() }
         appScope.launch {
             // Clear out photos left behind by a cancelled camera shot or an unsaved form.
-            val keep = container.db.backupDao().allMedications().flatMap { listOf(it.pillPhoto, it.boxPhoto) }.filter { it.isNotBlank() }.toSet()
+            val keep = container.db.backupDao().allMedications().flatMap { it.photoFiles }.toSet()
             PhotoStore.cleanUp(this@DaydoseApp, keep)
         }
         container.billing.start()
