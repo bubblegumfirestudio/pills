@@ -110,7 +110,10 @@ class LabelParserTest {
         val d = parse("LISINOPRL 10MG TAB", "TAKE l TABLET BY MOUTH ONCE DAILY")
         assertEquals("Lisinopril", d.name.value)
         assertEquals(Read.CHECK, d.name.read)
-        assertEquals("1 tablet", d.dose.value)
+        // The "1" had to be repaired from an "l", so the dose is left blank, with a hint.
+        assertEquals("", d.dose.value)
+        assertEquals(Read.MISSING, d.dose.read)
+        assertEquals("TAKE 1 TABLET", d.doseHint)
         assertTrue(d.needsAttention)
     }
 
@@ -215,8 +218,10 @@ class LabelParserTest {
 
     @Test fun takeTwoDailyLeavesTheFormBlank() {
         val d = parse("ZORBATRIX 25 MG", "TAKE TWO DAILY")
-        assertEquals("2", d.dose.value)
-        assertEquals(Read.CHECK, d.dose.read)
+        // Two of what is unclear, so the dose stays blank and the amount is only a hint.
+        assertEquals("", d.dose.value)
+        assertEquals(Read.MISSING, d.dose.read)
+        assertEquals("TAKE TWO", d.doseHint)
         assertEquals(ScheduleKind.DAILY, d.schedule.kind)
     }
 
@@ -312,5 +317,47 @@ class LabelParserTest {
         assertEquals("Insulin glargine", LabelParser.tidyName("Insulin glargine"))
         assertEquals("Buprenorphine/Naloxone", LabelParser.tidyName("Buprenorphine/Naloxone 8-2mg SL Film"))
         assertEquals("Lisinopril", LabelParser.tidyName("Lisinopril 10 mg tablet Rx 123456"))
+    }
+
+    // Release check, Dec 2026: the synthetic label from the smoke-test brief, with an Rx number
+    // and an expiration date printed right next to the directions in several layouts.
+    private fun assertSyntheticFilm(vararg lines: String) {
+        val d = parse(*lines)
+        assertEquals(lines.joinToString(" | "), "Place 2.5 films under the tongue daily", d.directions.value)
+        assertEquals("2.5 films", d.dose.value)
+        assertEquals(Read.OK, d.dose.read)
+        assertEquals(ProductForm.FILM, d.form)
+        assertEquals(ScheduleKind.DAILY, d.schedule.kind)
+        assertEquals(Frequency.DAILY, d.schedule.frequency)
+        assertEquals(1, d.schedule.times.size)
+        assertFalse(d.directions.value.contains("Rx", ignoreCase = true))
+        assertFalse(d.directions.value.contains("exp", ignoreCase = true))
+        assertFalse(d.directions.value.any { it.isDigit() && it != '2' && it != '5' })
+    }
+
+    @Test fun syntheticFilmLabelInlineFields() {
+        assertSyntheticFilm("BUPRENORPHINE/NALOX 8-2MG SL FILM", "PLACE 2.5 FILMS UNDER THE TONGUE DAILY RX# 7654321 EXP 12/31/2027")
+        assertSyntheticFilm("PLACE 2.5 FILMS UNDER THE TONGUE DAILY  Rx: 7654321", "Exp: 12/31/27")
+        assertSyntheticFilm("Place 2.5 films under the tongue daily. Rx 7654321-01 Expires 12/2027")
+        assertSyntheticFilm("PLACE 2.5 FILMS UNDER THE TONGUE DAILY EXPIRATION DATE: 12/31/2027")
+    }
+
+    @Test fun syntheticFilmLabelFieldsOnNearbyLines() {
+        assertSyntheticFilm("RX# 7654321", "PLACE 2.5 FILMS UNDER", "THE TONGUE DAILY", "EXP 12/31/2027")
+        assertSyntheticFilm("PLACE 2.5 FILMS UNDER", "RX# 7654321", "THE TONGUE DAILY", "USE BY 12/31/2027")
+        assertSyntheticFilm("PLACE 2.5 FILMS UNDER THE", "EXP 12/31/27", "TONGUE DAILY", "RX 7654321")
+        assertSyntheticFilm("SAMPLE PHARMACY", "PLACE 2.5 FILMS UNDER THE TONGUE DAILY", "7654321", "12/31/2027", "QTY 75")
+    }
+
+    @Test fun syntheticFilmLabelKeepsRxAndNoTabletFallback() {
+        val d = parse("SAMPLE PHARMACY", "RX# 7654321", "BUPRENORPHINE/NALOX 8-2MG SL FILM", "PLACE 2.5 FILMS UNDER THE TONGUE DAILY", "EXP 12/31/2027", "QTY 75")
+        assertEquals("7654321", d.rxNumber)
+        assertEquals("8-2 mg", d.strength.value)
+        assertFalse(d.dose.value.contains("tablet", ignoreCase = true))
+        // Unreadable directions leave the dose blank instead of falling back to "1 tablet".
+        val blank = parse("BUPRENORPHINE/NALOX 8-2MG SL FILM", "RX# 7654321", "EXP 12/31/2027")
+        assertEquals("", blank.dose.value)
+        assertEquals(Read.MISSING, blank.dose.read)
+        assertFalse(blank.schedule.schedulable)
     }
 }

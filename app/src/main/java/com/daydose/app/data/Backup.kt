@@ -92,7 +92,7 @@ object Backup {
                 id = o.getLong("id"),
                 name = o.getString("name"),
                 strength = o.optString("strength"),
-                dose = o.optString("dose", "1 tablet"),
+                dose = o.optString("dose", ""),
                 instructions = o.optString("instructions"),
                 shape = enumOr(o.optString("shape"), PillShape.ROUND),
                 color = o.optLong("color", 0xFF4C7DF0),

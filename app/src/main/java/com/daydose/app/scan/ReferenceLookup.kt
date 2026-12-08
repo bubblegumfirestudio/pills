@@ -75,8 +75,8 @@ data class RefCandidate(
 
 sealed interface LookupResult {
     data class Found(val candidates: List<RefCandidate>) : LookupResult {
-        /** Exactly one product matched, so it can be offered as "this is yours". */
-        val specific: RefCandidate? get() = candidates.singleOrNull { it.exact } ?: candidates.firstOrNull { it.exact }
+        /** Exactly one product matched exactly, so it can be offered as "this is yours". Otherwise null. */
+        val specific: RefCandidate? get() = candidates.singleOrNull { it.exact }
     }
     data class NotFound(val reason: String) : LookupResult
     data class Failed(val reason: String) : LookupResult

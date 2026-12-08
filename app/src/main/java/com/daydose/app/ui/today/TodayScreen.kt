@@ -533,7 +533,7 @@ private fun DoseSheet(item: DoseItem, onDismiss: () -> Unit, onTake: () -> Unit,
                 Column {
                     Text(item.med.displayName, style = MaterialTheme.typography.titleLarge, color = Day.colors.ink)
                     Text(
-                        "Scheduled ${formatTime(context, item.scheduledAt)} · ${item.med.dose}",
+                        listOf("Scheduled ${formatTime(context, item.scheduledAt)}", item.med.dose).filter { it.isNotBlank() }.joinToString(" · "),
                         style = MaterialTheme.typography.bodyMedium, color = Day.colors.muted,
                     )
                 }

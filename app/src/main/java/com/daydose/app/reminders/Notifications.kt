@@ -127,7 +127,7 @@ object Notifications {
         val time = formatTime(context, scheduledAt)
         val title = if (followUp) "Reminder: $time meds not taken yet" else "Time for your $time meds"
         val text = meds.joinToString(", ") { it.displayName }
-        val big = meds.joinToString("\n") { "${it.displayName} · ${it.dose}" }
+        val big = meds.joinToString("\n") { listOf(it.displayName, it.dose).filter { s -> s.isNotBlank() }.joinToString(" · ") }
         val style = styleFor(meds)
         val snooze = context.container.settings.current.snoozeMinutes
 

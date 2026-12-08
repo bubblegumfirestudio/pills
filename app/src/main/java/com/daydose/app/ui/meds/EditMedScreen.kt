@@ -97,7 +97,7 @@ fun EditMedScreen(medId: Long, onDone: () -> Unit, onFindReference: (Long, Boole
     var original by remember { mutableStateOf<Medication?>(null) }
     var name by remember { mutableStateOf("") }
     var strength by remember { mutableStateOf("") }
-    var dose by remember { mutableStateOf("1 tablet") }
+    var dose by remember { mutableStateOf("") }
     var instructions by remember { mutableStateOf("") }
     var shape by remember { mutableStateOf(PillShape.ROUND) }
     var color by remember { mutableStateOf(0xFF4C7DF0) }
@@ -239,7 +239,7 @@ fun EditMedScreen(medId: Long, onDone: () -> Unit, onFindReference: (Long, Boole
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Field("Strength", strength, { strength = it }, placeholder = "e.g. 10 mg", modifier = Modifier.weight(1f))
-                    Field("Dose", dose, { dose = it }, placeholder = "e.g. 1 tablet", modifier = Modifier.weight(1f))
+                    Field("Dose", dose, { dose = it }, placeholder = "As on the label", modifier = Modifier.weight(1f))
                 }
             }
 
@@ -479,8 +479,23 @@ fun EditMedScreen(medId: Long, onDone: () -> Unit, onFindReference: (Long, Boole
             }
         }
 
-        Box(Modifier.padding(horizontal = 22.dp, vertical = 12.dp).navigationBarsPadding()) {
-            BigButton("Save medication", ::save, enabled = name.isNotBlank())
+        val needsDose = active && frequency != Frequency.AS_NEEDED && dose.isBlank()
+        Column(
+            Modifier.padding(horizontal = 22.dp, vertical = 12.dp).navigationBarsPadding(),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            BigButton("Save medication", ::save, enabled = name.isNotBlank() && !needsDose)
+            val hint = when {
+                name.isBlank() -> "Add the medication's name first."
+                needsDose -> "Add how much to take each time, as written on the label."
+                else -> null
+            }
+            hint?.let {
+                Text(
+                    it, style = MaterialTheme.typography.bodySmall, color = Day.colors.muted,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.fillMaxWidth(),
+                )
+            }
         }
     }
 

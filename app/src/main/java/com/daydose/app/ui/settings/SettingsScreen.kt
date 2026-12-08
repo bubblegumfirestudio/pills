@@ -45,6 +45,7 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -101,6 +102,10 @@ fun SettingsScreen(onBack: () -> Unit, onOpenTour: () -> Unit) {
     var health by remember { mutableStateOf(ReminderHealth.check(context)) }
     var testSent by remember { mutableIntStateOf(0) }
     var message by remember { mutableStateOf<String?>(null) }
+    val billingNotice by c.billing.notice.collectAsState()
+    LaunchedEffect(billingNotice) {
+        billingNotice?.let { message = it; c.billing.clearNotice() }
+    }
     var pendingRestore by remember { mutableStateOf<Backup.Parsed?>(null) }
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
@@ -140,7 +145,7 @@ fun SettingsScreen(onBack: () -> Unit, onOpenTour: () -> Unit) {
                 }
                 "Backup saved. Keep it somewhere safe, like Google Drive or email."
             } catch (e: Exception) {
-                "Couldn't save the backup: ${e.message}"
+                "Couldn't save the backup. Try saving it to a different place, such as Downloads or Google Drive."
             }
         }
     }
@@ -156,7 +161,7 @@ fun SettingsScreen(onBack: () -> Unit, onOpenTour: () -> Unit) {
             } catch (e: IllegalArgumentException) {
                 message = e.message
             } catch (e: Exception) {
-                message = "Couldn't read that file."
+                message = "Couldn't read that file. Choose a backup file that Daydose saved (it ends in .json)."
             }
         }
     }
@@ -302,7 +307,13 @@ fun SettingsScreen(onBack: () -> Unit, onOpenTour: () -> Unit) {
                             context.findActivity()?.let { c.billing.buy(it) }
                         })
                     }
-                    TextButton(onClick = { c.billing.restore(); message = "Checking Google Play for your purchase…" }) {
+                    if (price == null) {
+                        Text(
+                            "The one-time Remove ads option appears here when Google Play is available on this phone.",
+                            style = MaterialTheme.typography.bodySmall, color = Day.colors.muted,
+                        )
+                    }
+                    TextButton(onClick = { c.billing.restore { result -> message = result } }) {
                         Text("Restore purchase", color = Day.colors.accent)
                     }
                 }
@@ -351,7 +362,7 @@ fun SettingsScreen(onBack: () -> Unit, onOpenTour: () -> Unit) {
                             c.scheduler.rescheduleAll()
                             "Backup restored."
                         } catch (e: Exception) {
-                            "Restore failed, nothing was changed: ${e.message}"
+                            "Restore didn't work, so nothing on this phone was changed. The file may be damaged. Try another backup file."
                         }
                     }
                 }) { Text("Replace and restore", color = Day.colors.danger) }

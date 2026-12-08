@@ -5,11 +5,61 @@ PKG=com.daydose.app.debug
 TEST_PKG=$PKG.test
 RUNNER=$TEST_PKG/androidx.test.runner.AndroidJUnitRunner
 LOG="${RUNNER_TEMP:-/tmp}/emulator.log"
+QA="${RUNNER_TEMP:-/tmp}/qa"
+mkdir -p "$QA"
 status=0
+# Classes that only run in their own step below, never in the main run.
+SPECIAL=com.daydose.app.RebootSetup,com.daydose.app.UpgradeSeed,com.daydose.app.UpgradeVerify,com.daydose.app.RestartPersistenceCheck
 
 note() { echo "::notice title=$1::$2"; }
 fail() { echo "::error title=$1::$2"; status=1; }
+enc() { sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}'; }
+# Runs one instrumentation class and prints its output. Returns 0 only if it passed.
+run_class() {
+  local out
+  out=$(adb shell am instrument -w -r -e class "$1" $RUNNER 2>&1)
+  echo "$out" >>"$LOG"
+  echo "$out" | tr -d '\r' | grep "INSTRUMENTATION_STATUS: ocr_" | sort -u | while read -r line; do
+    kv=${line#INSTRUMENTATION_STATUS: ocr_}
+    note "Check - ${kv%%=*}" "$(echo "${kv#*=}" | sed 's/%/%25/g')"
+  done
+  if echo "$out" | grep -q "OK (1 test)"; then return 0; fi
+  echo "$out" | tr -d '\r' | grep -A6 "INSTRUMENTATION_STATUS: stack=\|shortMsg\|longMsg" | head -20 > "${RUNNER_TEMP:-/tmp}/last_fail.txt"
+  return 1
+}
+last_fail() { enc < "${RUNNER_TEMP:-/tmp}/last_fail.txt"; }
 
+adb install -r -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk >>"$LOG" 2>&1 || fail "Install" "Test APK didn't install"
+
+# 0. Update from the previous beta: install build 16, add data to it, install this build over it.
+OLD="${RUNNER_TEMP:-/tmp}/beta16.apk"
+if [ -f "$OLD" ]; then
+  adb install -r -t "$OLD" >>"$LOG" 2>&1 || fail "Update check" "Build 16 didn't install"
+  adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS
+  adb shell am start -W -n $PKG/com.daydose.app.MainActivity >>"$LOG" 2>&1
+  sleep 8
+  if run_class com.daydose.app.UpgradeSeed; then
+    adb install -r -t app/build/outputs/apk/debug/app-debug.apk >>"$LOG" 2>&1 || fail "Update check" "New build didn't install over build 16"
+    sleep 15
+    if adb shell dumpsys alarm | grep -q "$PKG"; then
+      note "Update check" "Reminders were re-armed right after the update, before the app was opened"
+    else
+      fail "Update check" "No reminder alarm was armed after updating from build 16"
+    fi
+    if run_class com.daydose.app.UpgradeVerify; then
+      note "Update check" "Updating from build 16 kept the medication, its schedule, Taken/Skipped history and the BP reading"
+    else
+      fail "Update check" "Data check after updating from build 16 failed%0A$(last_fail)"
+    fi
+  else
+    fail "Update check" "Couldn't add test data to build 16%0A$(last_fail)"
+  fi
+else
+  note "Update check" "Skipped: build 16 wasn't available"
+fi
+
+# Fresh-install path for the rest (the update above left data behind, so start clean).
+adb uninstall $PKG >>"$LOG" 2>&1
 adb install -r -t app/build/outputs/apk/debug/app-debug.apk >>"$LOG" 2>&1 || fail "Install" "Debug APK didn't install"
 adb install -r -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk >>"$LOG" 2>&1 || fail "Install" "Test APK didn't install"
 adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS
@@ -19,14 +69,14 @@ adb shell am start -W -n $PKG/com.daydose.app.MainActivity >>"$LOG" 2>&1
 sleep 3
 
 # 1. Acceptance tests (everything except the reboot setup).
-out=$(adb shell am instrument -w -r -e notClass com.daydose.app.RebootSetup $RUNNER 2>&1)
+out=$(adb shell am instrument -w -r -e notClass $SPECIAL $RUNNER 2>&1)
 echo "$out" >>"$LOG"
 failed=$(echo "$out" | tr -d '\r' | awk '/INSTRUMENTATION_STATUS: test=/{t=substr($0, index($0,"=")+1)} /INSTRUMENTATION_STATUS_CODE: -2/{print t}' | tr '\n' ' ')
 passed=$(echo "$out" | grep -c "INSTRUMENTATION_STATUS_CODE: 0")
 # Label scan results from LabelScanTest, so the text the on-device reader found can be checked.
 echo "$out" | tr -d '\r' | grep "INSTRUMENTATION_STATUS: ocr_" | sort -u | while read -r line; do
   kv=${line#INSTRUMENTATION_STATUS: ocr_}
-  note "Label scan - ${kv%%=*}" "$(echo "${kv#*=}" | sed 's/%/%25/g')"
+  note "Check - ${kv%%=*}" "$(echo "${kv#*=}" | sed 's/%/%25/g')"
 done
 if echo "$out" | grep -q "INSTRUMENTATION_CODE: -1" && [ -z "$failed" ] && ! echo "$out" | grep -q "INSTRUMENTATION_FAILED\|Process crashed"; then
   note "Emulator tests" "All acceptance tests passed ($passed tests)"
@@ -34,6 +84,17 @@ else
   details=$(echo "$out" | tr -d '\r' | grep -A4 "INSTRUMENTATION_STATUS: stack=\|shortMsg\|longMsg" | head -40 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
   fail "Emulator tests failed" "Passed $passed. Failing: $failed%0A$details"
 fi
+
+# 1a. Directions and Dose edits from the scan test survive a restart (a new app process).
+adb shell am force-stop $PKG
+if run_class com.daydose.app.RestartPersistenceCheck; then
+  note "Scan edits" "Edited Directions and Dose were still there after the app restarted"
+else
+  fail "Scan edits" "Edits weren't there after a restart%0A$(last_fail)"
+fi
+# Screenshots from ScreenTourTest, for the QA release.
+adb exec-out run-as $PKG tar -C files -cf - qa-shots 2>/dev/null | tar -C "$QA" -xf - 2>/dev/null
+note "Screenshots" "$(ls "$QA/qa-shots" 2>/dev/null | wc -l) screenshots collected"
 
 # 1b. Studio splash: the logo shows when the app is opened from its icon, then gives way to the app.
 # Opening it another way (a reminder or a link) never shows it.
@@ -86,6 +147,60 @@ else
   else
     fail "Reboot" "Dose reminder set before the reboot didn't fire within 10 minutes"
   fi
+fi
+
+# 3. The shrunk release build (R8, debug-signed only for this check): opens without crashing,
+# the tour can be skipped, and a test banner loads on the Meds tab.
+REL=app/build/outputs/apk/release/app-release.apk
+RPKG=com.daydose.app
+tap_text() {
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+  adb shell cat /sdcard/ui.xml > "${RUNNER_TEMP:-/tmp}/ui.xml" 2>/dev/null
+  local xy
+  xy=$(python3 - "$1" "${RUNNER_TEMP:-/tmp}/ui.xml" <<'PY'
+import re, sys
+want, path = sys.argv[1], sys.argv[2]
+xml = open(path, errors="ignore").read()
+for m in re.finditer(r'<node [^>]*?text="([^"]*)"[^>]*?bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', xml):
+    if m.group(1) == want:
+        x1, y1, x2, y2 = map(int, m.groups()[1:])
+        print((x1 + x2) // 2, (y1 + y2) // 2)
+        break
+PY
+)
+  [ -n "$xy" ] && adb shell input tap $xy && return 0
+  return 1
+}
+if [ -f "$REL" ]; then
+  adb shell input keyevent KEYCODE_WAKEUP; adb shell wm dismiss-keyguard
+  adb install -r "$REL" >>"$LOG" 2>&1 || fail "Release build" "Release APK didn't install"
+  adb shell pm grant $RPKG android.permission.POST_NOTIFICATIONS
+  adb logcat -c
+  adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n $RPKG/com.daydose.app.MainActivity >>"$LOG" 2>&1
+  sleep 8
+  tap_text "Skip tour" || note "Release build" "Tour skip button not found (tour may not have shown)"
+  sleep 3
+  adb exec-out screencap -p > "$QA/release_today.png"
+  tap_text "Meds" || fail "Release build" "Couldn't find the Meds tab"
+  for i in $(seq 1 20); do
+    adb logcat -d -s DaydoseAds:I | grep -q "banner" && break
+    sleep 2
+  done
+  adb exec-out screencap -p > "$QA/release_meds.png"
+  ads=$(adb logcat -d -s DaydoseAds:I | grep "banner" | tail -1 | sed 's/.*DaydoseAds: //')
+  crash=$(adb logcat -d -b crash 2>/dev/null | grep -A3 "FATAL EXCEPTION" | head -8)
+  if [ -n "$crash" ] || [ -z "$(adb shell pidof $RPKG | tr -d '\r')" ]; then
+    fail "Release build" "Release build crashed or closed:%0A$(echo "$crash" | enc)"
+  else
+    note "Release build" "Shrunk release build opened, tour skipped, Meds tab shown, no crash"
+  fi
+  case "$ads" in
+    *loaded*) note "Ads (test mode)" "Test banner loaded on the Meds tab in the release build" ;;
+    "") note "Ads (test mode)" "No banner result logged within 40 s in the release build (consent or network)" ;;
+    *) note "Ads (test mode)" "Release build banner: $ads" ;;
+  esac
+else
+  fail "Release build" "No release APK was built"
 fi
 
 exit $status

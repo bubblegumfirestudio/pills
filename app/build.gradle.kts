@@ -48,6 +48,9 @@ android {
         release {
             if (System.getenv("SIGNING_STORE_FILE") != null) {
                 signingConfig = signingConfigs.getByName("release")
+            } else if (System.getenv("SMOKE_DEBUG_SIGNING") == "1") {
+                // Only for the emulator check of the shrunk release build. Never uploaded.
+                signingConfig = signingConfigs.getByName("debug")
             }
             isMinifyEnabled = true
             isShrinkResources = true
@@ -97,4 +100,7 @@ dependencies {
     androidTestImplementation(libs.androidx.test.ext.junit)
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.androidx.test.core)
+    androidTestImplementation(platform(libs.androidx.compose.bom))
+    androidTestImplementation(libs.androidx.ui.test.junit4)
+    debugImplementation(libs.androidx.ui.test.manifest)
 }

@@ -25,8 +25,8 @@ data class Medication(
     val name: String,
     /** Free text such as "10 mg". */
     val strength: String = "",
-    /** Free text such as "1 tablet". */
-    val dose: String = "1 tablet",
+    /** Free text such as "2.5 films", exactly as the person or the label wrote it. Blank when unknown. */
+    val dose: String = "",
     val instructions: String = "",
     val shape: PillShape = PillShape.ROUND,
     /** ARGB color of the pill icon. */

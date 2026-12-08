@@ -80,6 +80,11 @@ data class LabelDraft(
     val manufacturer: String = "",
     /** The kind of product: tablet, capsule, film and so on. */
     val form: ProductForm = ProductForm.UNKNOWN,
+    /**
+     * An amount the directions give without saying of what ("Take two daily"), or one the text
+     * reader had to repair. It is shown as a hint only: the dose itself is left blank.
+     */
+    val doseHint: String = "",
 ) {
     /** True when nothing useful could be read, so the person should retake the photo or type it in. */
     val unreadable: Boolean get() = name.read == Read.MISSING && directions.read == Read.MISSING
@@ -217,6 +222,7 @@ object LabelParser {
         val form = formFor(formSource)
         val repaired = directionsWereRepaired(rawLines)
         val dose = findDose(directions, repaired)
+        val doseHint = if (dose.read == Read.MISSING) findDoseHint(directions) else ""
         val schedule = if (directions.isBlank()) {
             ScheduleGuess(ScheduleKind.UNCLEAR, read = Read.MISSING, summary = "We couldn't find the directions on this photo.")
         } else scheduleFor(directions, today)
@@ -254,6 +260,7 @@ object LabelParser {
             manufacturer = MAKER.find(all)?.groupValues?.get(1)?.trim(' ', '.', ',', '-')
                 ?.split(' ')?.take(3)?.joinToString(" ")?.let(::titleCase).orEmpty(),
             form = form,
+            doseHint = doseHint,
         )
     }
 
@@ -544,16 +551,26 @@ object LabelParser {
      * label's own form are kept. "Take two daily" gives "2" with no form. When the amount can't
      * be read, the dose is left blank rather than guessed.
      */
+    /**
+     * The dose, only when the directions state it clearly: an amount followed by what to take,
+     * such as "2.5 films". Anything less certain is left blank for the person to fill in, and
+     * nothing is ever assumed (no "1 tablet" default).
+     */
     private fun findDose(directions: String, repaired: Boolean): Scanned {
-        if (directions.isBlank()) return Scanned.Missing
+        if (directions.isBlank() || repaired) return Scanned.Missing
         DOSE.find(directions)?.let { m ->
             val amount = amount(m.groupValues[1])
-            return Scanned("$amount ${unitWord(m.groupValues[2], amount)}", if (repaired) Read.CHECK else Read.OK)
-        }
-        DOSE_NO_UNIT.find(directions)?.let { m ->
-            return Scanned(amount(m.groupValues[1]), Read.CHECK)
+            return Scanned("$amount ${unitWord(m.groupValues[2], amount)}", Read.OK)
         }
         return Scanned.Missing
+    }
+
+    /** What the directions seem to say when the dose itself was left blank, shown as a hint. */
+    private fun findDoseHint(directions: String): String {
+        if (directions.isBlank()) return ""
+        DOSE.find(directions)?.let { m -> return m.value.trim() }
+        DOSE_NO_UNIT.find(directions)?.let { m -> return m.value.trim() }
+        return ""
     }
 
     private fun amount(raw: String): String = when (val a = raw.uppercase().replace(Regex("""\s+"""), " ").trim()) {

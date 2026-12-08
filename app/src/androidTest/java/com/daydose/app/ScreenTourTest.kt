@@ -1,0 +1,149 @@
+package com.daydose.app
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.Density
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.daydose.app.data.BpReading
+import com.daydose.app.data.Frequency
+import com.daydose.app.data.Medication
+import com.daydose.app.scan.LabelParser
+import com.daydose.app.ui.health.HealthScreen
+import com.daydose.app.ui.history.HistoryScreen
+import com.daydose.app.ui.meds.EditMedScreen
+import com.daydose.app.ui.meds.MedsScreen
+import com.daydose.app.ui.scan.Review
+import com.daydose.app.ui.settings.SettingsScreen
+import com.daydose.app.ui.theme.Day
+import com.daydose.app.ui.theme.DaydoseTheme
+import com.daydose.app.ui.today.TodayScreen
+import com.daydose.app.ui.welcome.WelcomeScreen
+import kotlinx.coroutines.runBlocking
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.File
+import java.time.LocalDate
+
+/**
+ * Takes screenshots of the screens people see most, in standard mode, Easy mode, and Easy mode
+ * with the phone's largest common text size, so clipped text and crowded buttons can be found.
+ * CI collects them from the app's files and attaches them to a QA release.
+ */
+@RunWith(AndroidJUnit4::class)
+class ScreenTourTest {
+    @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
+    private val context: Context = InstrumentationRegistry.getInstrumentation().targetContext
+
+    private enum class Mode(val easy: Boolean, val fontScale: Float?) { STANDARD(false, null), EASY(true, null), EASY_BIG_TEXT(true, 1.3f) }
+
+    private var screen by mutableStateOf("today")
+    private var mode by mutableStateOf(Mode.STANDARD)
+    private var editId by mutableStateOf(0L)
+
+    private fun shot(name: String) {
+        rule.waitForIdle()
+        Thread.sleep(400)
+        rule.waitForIdle()
+        val bmp = rule.onRoot().captureToImage().asAndroidBitmap()
+        val dir = File(context.filesDir, "qa-shots").apply { mkdirs() }
+        File(dir, "${mode.name.lowercase()}_$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    private fun seed() = runBlocking {
+        val c = context.container
+        c.settings.update { it.copy(onboardingDone = true, reminderCheckSeen = true) }
+        val existing = c.db.medicationDao().getAllMeds().map { it.name }.toSet()
+        val today = LocalDate.now().toEpochDay()
+        listOf(
+            Medication(name = "Hydrochlorothiazide", strength = "12.5 mg", dose = "1 tablet", instructions = "With food", times = "480", startEpochDay = today),
+            Medication(name = "Metoprolol succinate ER", strength = "25 mg", dose = "1/2 tablet", times = "480,1260", startEpochDay = today),
+            Medication(name = "Atorvastatin", strength = "40 mg", dose = "1 tablet", instructions = "Before bed", times = "1290", startEpochDay = today),
+            Medication(name = "Albuterol HFA", strength = "90 mcg", dose = "2 puffs", frequency = Frequency.AS_NEEDED, times = "", startEpochDay = today),
+        ).filter { it.name !in existing }.forEach { c.doses.saveMedication(null, it) }
+        if (c.db.bpDao().getAll().isEmpty()) {
+            val now = System.currentTimeMillis()
+            listOf(128 to 82, 134 to 86, 121 to 79).forEachIndexed { i, (s, d) ->
+                c.db.bpDao().insert(BpReading(systolic = s, diastolic = d, pulse = 70 + i, takenAt = now - (i + 1) * 86_400_000L))
+            }
+        }
+        editId = c.db.medicationDao().getAllMeds().first { it.name == "Metoprolol succinate ER" }.id
+    }
+
+    @Test fun captureMainScreensInEveryMode() {
+        seed()
+        val draft = LabelParser.parse(
+            listOf("SAMPLE PHARMACY", "RX# 7654321", "BUPRENORPHINE/NALOX 8-2MG SL FILM", "PLACE 2.5 FILMS UNDER THE TONGUE DAILY", "EXP 12/31/2027", "QTY 75"),
+        )
+        rule.setContent {
+            val m = mode
+            val base = LocalDensity.current
+            val density = m.fontScale?.let { Density(base.density, it) } ?: base
+            CompositionLocalProvider(LocalDensity provides density) {
+                DaydoseTheme(darkTheme = false, easyMode = m.easy) {
+                    Box(Modifier.fillMaxSize().background(Day.colors.background)) {
+                        key(screen, m) {
+                            when (screen) {
+                                "welcome" -> WelcomeScreen(onFinish = {})
+                                "today" -> TodayScreen({}, {}, {}, {}, {}, {})
+                                "meds" -> MedsScreen(onEdit = {}, onScan = {}, onOpenCare = {})
+                                "edit" -> EditMedScreen(medId = editId, onDone = {})
+                                "add" -> EditMedScreen(medId = 0L, onDone = {})
+                                "scan" -> Review(draft = draft, photo = "", bottleNumber = 1, onBack = {}, onRetake = {}, onSaved = { _, _, _ -> })
+                                "health" -> HealthScreen()
+                                "history" -> HistoryScreen(onOpenReport = {})
+                                "settings" -> SettingsScreen(onBack = {}, onOpenTour = {})
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        val keepEasy = context.container.settings.current.easyMode
+        try {
+            Mode.entries.forEach { m ->
+                mode = m
+                // Some screens read Easy mode from settings as well as from the theme.
+                context.container.settings.update { it.copy(easyMode = m.easy) }
+                listOf("today", "meds", "edit", "add", "scan", "health", "history", "settings").forEach { s ->
+                    screen = s
+                    shot(s)
+                }
+                screen = "welcome"
+                shot("welcome_1")
+                for (page in 2..8) {
+                    val next = rule.onAllNodesWithText("Next").fetchSemanticsNodes()
+                    if (next.isEmpty()) break
+                    val node = rule.onAllNodesWithText("Next")[0]
+                    runCatching { node.performScrollTo() }
+                    node.performClick()
+                    shot("welcome_$page")
+                }
+            }
+        } finally {
+            context.container.settings.update { it.copy(easyMode = keepEasy) }
+        }
+        val count = File(context.filesDir, "qa-shots").listFiles()?.size ?: 0
+        InstrumentationRegistry.getInstrumentation().sendStatus(0, Bundle().apply { putString("ocr_screens", "$count screenshots taken") })
+    }
+}
