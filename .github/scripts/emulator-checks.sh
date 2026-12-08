@@ -112,28 +112,12 @@ fi
 adb exec-out run-as $PKG tar -C files -cf - qa-shots 2>/dev/null | tar -C "$QA" -xf - 2>/dev/null
 note "Screenshots" "$(ls "$QA/qa-shots" 2>/dev/null | wc -l) screenshots collected"
 
-# 1b. Studio splash: the logo shows when the app is opened from its icon, then gives way to the app.
-# Opening it another way (a reminder or a link) never shows it.
-splash_share() { adb exec-out screencap -p > "${RUNNER_TEMP:-/tmp}/splash.png" && python3 .github/scripts/splash_share.py "${RUNNER_TEMP:-/tmp}/splash.png"; }
+# force-stop leaves the app in Android's "stopped" state, which blocks the boot broadcast the
+# reboot check needs. Opening it from the icon clears that.
 adb shell input keyevent KEYCODE_WAKEUP; adb shell wm dismiss-keyguard
-# The emulator's own launcher sometimes shows "isn't responding" over everything; close it first.
-adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS >/dev/null 2>&1
-adb shell am force-stop $PKG
 adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n $PKG/com.daydose.app.MainActivity >>"$LOG" 2>&1
-first=$(splash_share)
-cp "${RUNNER_TEMP:-/tmp}/splash.png" "$QA/splash_first.png" 2>/dev/null
-sleep 4
-later=$(splash_share)
-adb shell am force-stop $PKG
-adb shell am start -W -n $PKG/com.daydose.app.MainActivity >>"$LOG" 2>&1
-sleep 1
-other=$(splash_share)
-adb shell am force-stop $PKG
-if [ "${first:-0}" -ge 50 ] && [ "${later:-100}" -le 10 ] && [ "${other:-100}" -le 10 ]; then
-  note "Splash" "Logo screen filled ${first}% of the screen on opening from the icon, ${later}% after 4 seconds, ${other}% when opened another way"
-else
-  fail "Splash" "Logo screen share: ${first:-?}% on opening from the icon (want 50+), ${later:-?}% after 4 seconds (want 10 or less), ${other:-?}% when opened another way (want 10 or less)"
-fi
+sleep 3
+adb shell input keyevent KEYCODE_HOME
 
 # Let the screen sleep normally again, so the locked-screen check below is real.
 adb shell svc power stayon false
@@ -176,7 +160,41 @@ else
   fi
 fi
 
-# 3. The shrunk release build (R8, debug-signed only for this check): opens without crashing,
+# 3. Studio splash: the logo shows when the app is opened from its icon, then gives way to the app.
+# Opening it another way (a reminder or a link) never shows it. Screenshots are saved first and
+# measured afterwards, so a slow emulator can't make the check miss the 1.2 second logo.
+SHOTS="${RUNNER_TEMP:-/tmp}/splash"; mkdir -p "$SHOTS"
+share() { python3 .github/scripts/splash_share.py "$1" 2>/dev/null || echo 0; }
+adb shell svc power stayon true
+adb shell input keyevent KEYCODE_WAKEUP; adb shell wm dismiss-keyguard; adb shell input keyevent KEYCODE_HOME
+sleep 2
+adb shell am force-stop $PKG
+adb shell am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n $PKG/com.daydose.app.MainActivity >>"$LOG" 2>&1
+for i in 1 2 3 4 5 6; do adb exec-out screencap -p > "$SHOTS/open_$i.png"; done
+focus=$(adb shell dumpsys window | tr -d '\r' | grep -m1 "mCurrentFocus" | sed 's/.*{//; s/}.*//')
+sleep 5
+adb exec-out screencap -p > "$SHOTS/later.png"
+adb shell am force-stop $PKG
+adb shell am start -W -n $PKG/com.daydose.app.MainActivity >>"$LOG" 2>&1
+sleep 1
+adb exec-out screencap -p > "$SHOTS/other.png"
+# force-stop leaves the app in Android's "stopped" state. Opening it from the icon clears that.
+adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n $PKG/com.daydose.app.MainActivity >>"$LOG" 2>&1
+sleep 3
+adb shell input keyevent KEYCODE_HOME
+adb shell svc power stayon false
+first=0
+for f in "$SHOTS"/open_*.png; do v=$(share "$f"); [ "$v" -gt "$first" ] && first=$v; done
+later=$(share "$SHOTS/later.png")
+other=$(share "$SHOTS/other.png")
+if [ "$first" -ge 50 ] && [ "$later" -le 10 ] && [ "$other" -le 10 ]; then
+  note "Splash" "Logo screen filled ${first}% of the screen on opening from the icon, ${later}% after 5 seconds, ${other}% when opened another way"
+else
+  fail "Splash" "Logo screen share: ${first}% on opening from the icon (want 50+), ${later}% after 5 seconds (want 10 or less), ${other}% when opened another way (want 10 or less). Window in front: ${focus}"
+fi
+
+
+# 4. The shrunk release build (R8, debug-signed only for this check): opens without crashing,
 # the tour can be skipped, and a test banner loads on the Meds tab.
 REL=app/build/outputs/apk/release/app-release.apk
 RPKG=com.daydose.app
