@@ -86,7 +86,7 @@ jobs:
           echo "::notice title=Version::versionCode $VERSION_CODE"
 
       - name: Attach signed bundle to a pre-release (easy download for Play Console)
-        if: github.event_name == 'push' && steps.key.outputs.path != ''
+        if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && steps.key.outputs.path != ''
         run: |
           cp app/build/outputs/bundle/release/app-release.aab "daydose-$VERSION_CODE.aab"
           gh release create "build-$VERSION_CODE" "daydose-$VERSION_CODE.aab" \
