@@ -151,8 +151,13 @@ else
     sleep 2
   done
   adb shell input keyevent KEYCODE_WAKEUP; adb shell wm dismiss-keyguard
-  sleep 20
-  if adb shell dumpsys alarm | grep -q "$PKG"; then
+  # Android can take a while to deliver the boot broadcast on a busy emulator, so look for up to 2 minutes.
+  armed=0
+  for i in $(seq 1 24); do
+    if adb shell dumpsys alarm | grep -q "$PKG"; then armed=1; break; fi
+    sleep 5
+  done
+  if [ $armed = 1 ]; then
     note "Reboot" "Reminder alarm is armed again after the reboot"
   else
     fail "Reboot" "No Daydose alarm found after the reboot"
