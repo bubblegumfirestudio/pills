@@ -334,7 +334,7 @@ private fun HeroCard(state: TodayState, isToday: Boolean) {
                     sub = listOf(whenText, next.med.instructions).filter { it.isNotBlank() }.joinToString(" · ")
                 }
             }
-            Text(title, color = Color.White, style = MaterialTheme.typography.titleLarge, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            Text(title, color = Color.White, style = MaterialTheme.typography.titleLarge, maxLines = 5, overflow = TextOverflow.Ellipsis)
             if (sub.isNotBlank()) Text(sub, color = colors.heroMuted, style = MaterialTheme.typography.bodyMedium)
             if (state.streak > 1 && !Day.easy) {
                 Text("${state.streak}-day on-time streak", color = colors.accentBright, style = MaterialTheme.typography.labelMedium)
