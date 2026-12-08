@@ -1,0 +1,15 @@
+<resources>
+    <!-- Android 12 and later draw their own launch screen with the app icon. Its background
+         matches the studio splash that follows, so opening the app has no light flash. -->
+    <style name="Theme.Daydose" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/bg</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowSplashScreenBackground">@color/studio_splash_bg</item>
+    </style>
+    <style name="Theme.Daydose.Alarm" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/alarm_bg</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+</resources>

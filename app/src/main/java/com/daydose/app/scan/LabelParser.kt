@@ -230,7 +230,7 @@ object LabelParser {
         }
 
         return LabelDraft(
-            name = name,
+            name = if (name.read == Read.MISSING) name else name.copy(value = tidyName(name.value)),
             strength = strength,
             dose = dose,
             directions = when {
@@ -339,50 +339,130 @@ object LabelParser {
     }
 
     private fun findName(lines: List<String>): Pair<Scanned, String?> {
+        val fixed = lines.map(::unglue)
         // 1. A line naming a medicine we know, preferring one that also shows a strength.
-        val known = lines.mapNotNull { line ->
-            val hit = knownIn(line) ?: return@mapNotNull null
-            Triple(hit, line, (if (STRENGTH.containsMatchIn(line)) 2 else 0) + (if (FORM.containsMatchIn(line)) 1 else 0))
+        val known = fixed.mapIndexedNotNull { i, line ->
+            val hit = knownIn(line) ?: return@mapIndexedNotNull null
+            Triple(hit, i, (if (STRENGTH.containsMatchIn(line)) 2 else 0) + (if (FORM.containsMatchIn(line)) 1 else 0))
         }.maxByOrNull { it.third }
-        if (known != null) return Scanned(withPartner(known.first, known.second), Read.OK) to known.second
+        if (known != null) {
+            val (med, i, _) = known
+            // A large heading may wrap: "Buprenorphine and" on one line, "Naloxone" on the next.
+            val withNext = if (i + 1 < fixed.size && Regex("""\b${Regex.escape(med.uppercase())}\s*(?:/|&|\bAND)\s*$""").containsMatchIn(fixed[i].uppercase())) {
+                fixed[i] + " " + fixed[i + 1]
+            } else fixed[i]
+            return Scanned(withPartner(med, withNext), Read.OK) to lines[i]
+        }
 
         // 2. A line that looks like a drug line: words followed by a strength or a dosage form.
-        val candidates = lines.filter { (STRENGTH.containsMatchIn(it) || FORM.containsMatchIn(it)) && !FIELD_LINE.containsMatchIn(it) && !QTY.containsMatchIn(it) }
-        for (line in candidates) {
+        val candidates = fixed.withIndex().filter { (_, it) -> (STRENGTH.containsMatchIn(it) || FORM.containsMatchIn(it)) && !FIELD_LINE.containsMatchIn(it) && !QTY.containsMatchIn(it) }
+        for ((i, line) in candidates) {
             val cut = listOfNotNull(STRENGTH.find(line)?.range?.first, FORM.find(line)?.range?.first).minOrNull() ?: line.length
-            val words = line.substring(0, cut).split(' ', ',', '-')
+            val head = line.substring(0, cut)
+            // A combination such as "BUPRENORPHINE/NALOX" or "AMOX-CLAV" keeps both parts.
+            COMBO.find(head)?.let { m ->
+                val first = comboPart(head.substring(0, m.range.first) + m.groupValues[1])
+                val combo = first + "/" + expand(m.groupValues[2])
+                return Scanned(combo, Read.CHECK) to lines[i]
+            }
+            val words = head.split(' ', ',', '-')
                 .map { it.filter { ch -> ch.isLetter() } }
                 .filter { it.length >= 3 && it.uppercase() !in NOT_A_NAME }
             if (words.isEmpty()) continue
-            // A combination such as "BUPRENORPHINE/NALOX" keeps both parts.
-            COMBO.find(line.substring(0, cut))?.let { m ->
-                val combo = expand(m.groupValues[1]) + "/" + expand(m.groupValues[2])
-                return Scanned(combo, Read.CHECK) to line
-            }
-            val raw = words.take(3).joinToString(" ")
-            val fuzzy = fuzzyKnown(words.first())
-            return Scanned(fuzzy ?: titleCase(raw), Read.CHECK) to line
+            // The medicine's name sits right before its strength. Salts and release types such as
+            // "HCL ER" come after the name, and anything before it (a patient's name merged into
+            // the line) is not part of it.
+            val kept = words.dropLastWhile { it.uppercase() in NOT_PART_OF_NAME }
+            if (kept.isEmpty()) continue
+            val last = kept.last()
+            fuzzyKnown(last)?.let { return Scanned(it, Read.CHECK) to lines[i] }
+            // The text reader sometimes splits one long word in two: "UPRENOR PHINE".
+            if (kept.size >= 2) fuzzyKnown(kept[kept.size - 2] + last)?.let { return Scanned(it, Read.CHECK) to lines[i] }
+            val name = if (kept.size >= 2 && kept[kept.size - 2].uppercase() in NAME_PREFIXES) kept[kept.size - 2] + " " + last else last
+            return Scanned(titleCase(name), Read.CHECK) to lines[i]
         }
         return Scanned.Missing to null
     }
 
-    private val COMBO = Regex("""\b([A-Z]{4,})\s*/\s*([A-Z]{3,})\b""", IC)
+    private val COMBO = Regex("""\b([A-Z]{4,})\s*[/-]\s*([A-Z]{3,})\b""", IC)
+
+    /** The first half of a combination, fixing a long name the text reader split in two. */
+    private fun comboPart(head: String): String {
+        val words = head.split(' ', ',').map { it.filter(Char::isLetter) }.filter { it.isNotBlank() }
+        val last = words.last()
+        ABBREVIATIONS[last.uppercase()]?.let { return it }
+        fuzzyKnown(last)?.let { return it }
+        if (words.size >= 2) fuzzyKnown(words[words.size - 2] + last)?.let { return it }
+        return titleCase(last)
+    }
 
     /** Pharmacy abbreviations for the second half of a combination product. */
     private val ABBREVIATIONS = mapOf(
         "NALOX" to "Naloxone", "APAP" to "Acetaminophen", "ACETAMIN" to "Acetaminophen", "HCTZ" to "Hydrochlorothiazide",
         "HCT" to "Hydrochlorothiazide", "CLAV" to "Clavulanate", "CLAVUL" to "Clavulanate", "SMX" to "Sulfamethoxazole", "TMP" to "Trimethoprim",
+        "AMOX" to "Amoxicillin",
     )
+
+    /** Medicines that mostly appear as the second half of a combination. */
+    private val PARTNERS = setOf("Naloxone", "Clavulanate", "Sulfamethoxazole", "Trimethoprim", "Sacubitril", "Carbidopa", "Levodopa", "Triamterene")
+
+    /** Salts, release types and routes printed after a name. They are not part of the name itself. */
+    private val NOT_PART_OF_NAME = setOf(
+        "HCL", "HCI", "HBR", "SODIUM", "POTASSIUM", "CALCIUM", "MAGNESIUM", "MALEATE", "SUCCINATE", "SUCC", "TARTRATE", "TART",
+        "MESYLATE", "BESYLATE", "CITRATE", "SULFATE", "ACETATE", "FUMARATE", "HYDROCHLORIDE", "HYCLATE", "MONOHYDRATE", "BROMIDE",
+        "ER", "XR", "SR", "DR", "CR", "XL", "LA", "ODT", "EC", "DELAYED", "EXTENDED", "RELEASE", "REL", "SL", "ORAL", "SOLN", "SUSP",
+    )
+
+    /** Words that start a two-word name, such as "Sodium bicarbonate" or "Folic acid". */
+    private val NAME_PREFIXES = setOf("SODIUM", "POTASSIUM", "CALCIUM", "MAGNESIUM", "FERROUS", "FOLIC", "VITAMIN", "INSULIN", "NITRO", "ISOSORBIDE")
 
     private fun expand(word: String): String = ABBREVIATIONS[word.uppercase()] ?: fuzzyKnown(word) ?: titleCase(word)
 
-    /** Adds the second ingredient when the label prints a combination, such as "X/Y" or "X AND Y". */
-    private fun withPartner(known: String, line: String): String {
-        val m = Regex("""\b${Regex.escape(known.uppercase())}\s*(?:/|-|\bAND\b|&)\s*([A-Z]{3,})\b""").find(line.uppercase()) ?: return known
-        val partner = m.groupValues[1]
-        if (partner in NOT_A_NAME || FORM.matches(partner)) return known
-        return "$known/${expand(partner)}"
+    /** A word that is surely a medicine: a known name, a common partner or a pharmacy abbreviation. */
+    private fun recognizedPartner(word: String): String? {
+        val w = word.uppercase()
+        if (w in NOT_PART_OF_NAME || w in NOT_A_NAME) return null
+        ABBREVIATIONS[w]?.let { return it }
+        (PARTNERS + CommonMeds.map { it.substringBefore(' ') }).firstOrNull { it.equals(w, true) }?.let { return it }
+        return fuzzyKnown(word)?.takeIf { it.uppercase() !in NOT_PART_OF_NAME }
     }
+
+    /**
+     * Adds the second ingredient when the label prints a combination, such as "X/Y" or "X AND Y".
+     * Only a word that is surely a medicine is added after a dash or a space, so salts, the
+     * patient's name and other printed text never end up in the name.
+     */
+    private fun withPartner(known: String, line: String): String {
+        val m = Regex("""\b${Regex.escape(known.uppercase())}\s*(/|-|\bAND\b|&|\s)\s*([A-Z]{3,})(?![A-Z])""").find(line.uppercase()) ?: return known
+        val sep = m.groupValues[1].trim()
+        val partner = m.groupValues[2]
+        if (partner in NOT_A_NAME || partner in NOT_PART_OF_NAME || FORM.matches(partner) || partner.equals(known, true)) return known
+        recognizedPartner(partner)?.let { return "$known/$it" }
+        // A slash or "and" clearly joins two medicines, even one Daydose doesn't know.
+        return if ((sep == "/" || sep == "AND" || sep == "&") && partner.length >= 4) "$known/${titleCase(partner)}" else known
+    }
+
+    /**
+     * Splits a known name from letters the text reader glued onto it: a slash read as "I", "l"
+     * or "1" ("BUPRENORPHINEINALOX") or a missing space ("GABAPENTINCAP").
+     */
+    private fun unglue(line: String): String {
+        var out = line
+        GLUE_NAMES.forEach { med ->
+            out = Regex("""\b(${Regex.escape(med)})([Il1|]?)([A-Za-z]{2,})""", IC).replace(out) { m ->
+                val rest = m.groupValues[3]
+                val slip = m.groupValues[2]
+                when {
+                    recognizedPartner(rest) != null -> "${m.groupValues[1]}/$rest"
+                    slip.isNotEmpty() && recognizedPartner(slip + rest) != null -> "${m.groupValues[1]} $slip$rest"
+                    else -> "${m.groupValues[1]} $slip$rest"
+                }
+            }
+        }
+        return out
+    }
+
+    private val GLUE_NAMES = CommonMeds.map { it.substringBefore(' ') }.filter { it.length >= 6 }.distinct().sortedByDescending { it.length }
 
     private fun knownIn(line: String): String? {
         val upper = line.uppercase()
@@ -395,6 +475,24 @@ object LabelParser {
             if (first.length >= 5 && first != med && Regex("""\b${Regex.escape(first.uppercase())}\b""").containsMatchIn(upper)) return first
         }
         return null
+    }
+
+    /**
+     * The final safety net for the name field: only the medicine's name is kept. Anything after it,
+     * such as a strength, form, route, salt or other label text, is removed.
+     */
+    fun tidyName(name: String): String {
+        val parts = name.trim().split('/').map { part ->
+            val words = part.trim().split(Regex("""\s+""")).filter { it.isNotBlank() }
+            val end = words.withIndex().indexOfFirst { (i, w) ->
+                val u = w.uppercase().trim(',', '.', ';', ':')
+                // A salt word can start a name ("Sodium bicarbonate") but never follows one.
+                u.any(Char::isDigit) && !Regex("""^[A-Z]+-?\d{1,2}$""").matches(u) || FORM.matches(u) ||
+                    (i > 0 && u in NOT_PART_OF_NAME) || u in NOT_A_NAME || FIELD_TOKEN.containsMatchIn(w)
+            }
+            (if (end < 0) words else words.take(end)).take(3).joinToString(" ")
+        }.filter { it.isNotBlank() }
+        return parts.joinToString("/")
     }
 
     /** A known name that is one or two letters away from what was read, for small OCR slips. */

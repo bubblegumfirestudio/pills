@@ -8,6 +8,7 @@ import com.daydose.app.data.ContactKind
 import com.daydose.app.ui.care.CareScreen
 import com.daydose.app.ui.care.EditAppointmentScreen
 import com.daydose.app.ui.care.EditContactScreen
+import com.daydose.app.ui.splash.StudioSplash
 import com.daydose.app.ui.welcome.WelcomeScreen
 import com.daydose.app.util.DeepLink
 import java.time.LocalDate
@@ -73,9 +74,18 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         container.ads.gatherConsent(this)
         DeepLink.handle(intent)
+        // The studio logo shows only when the app is opened from its home screen icon, not when a
+        // reminder or another link opens it, and not when the screen is rebuilt after a rotation.
+        val fromLauncher = savedInstanceState == null && intent?.action == Intent.ACTION_MAIN &&
+            intent?.hasCategory(Intent.CATEGORY_LAUNCHER) == true && DeepLink.pending.value == null
         setContent {
             val settings by container.settings.state.collectAsState()
-            DaydoseTheme(easyMode = settings.easyMode) { AppRoot(settings.onboardingDone, settings.easyMode) }
+            DaydoseTheme(easyMode = settings.easyMode) {
+                Box(Modifier.fillMaxSize()) {
+                    AppRoot(settings.onboardingDone, settings.easyMode)
+                    StudioSplash(show = fromLauncher)
+                }
+            }
         }
     }
 

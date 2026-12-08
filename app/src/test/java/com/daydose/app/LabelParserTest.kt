@@ -261,4 +261,56 @@ class LabelParserTest {
         assertEquals(2L, LabelParser.findMatch("Glucophage", "999123", meds)?.id)
         assertNull(LabelParser.findMatch("Amlodipine", "", meds))
     }
+
+    // The name field must hold only the medicine's name. These are the ways the text reader was
+    // seen to misread the film label's drug line (all made-up copies, no real patient details).
+    private val filmRest = arrayOf("MFG MYLAN", "PLACE 2.5 FILM UNDER", "THE TONGUE DAILY", "RX 2220000-0", "QTY 75")
+
+    @Test fun filmNameHasNoExtraText() {
+        val misreads = listOf(
+            "BUPRENORPHINE/NALOX 8-2MG SL FILM",
+            "BUPRENORPHINEINALOX 8-2MG SL FILM", // slash read as a capital I
+            "BUPRENORPHINElNALOX 8-2MG SL FILM", // slash read as a lowercase l
+            "BUPRENORPHINE1NALOX 8-2MG SL FILM", // slash read as a 1
+            "BUPRENORPHINE NALOX 8-2MG SL FILM", // slash missed
+            "UPRENOR PHINC/NALOX 8-2MG SL FILM", // edge of the word cut and split
+            "BUPRENORPHINE/NALOX8-2MG SL FILM", // strength glued on
+            "BUPRENORPHINE/NALOX 8-2MG SL FILM DATE 10/16/26", // next column merged in
+            "BUPRENORPHINE/NALOX 8-2MG SL FILM MFG MYLAN",
+            "BUPRENORPHINE AND NALOXONE 8MG-2MG SL FILM",
+            "BUPRENORPHINE-NALOXONE 8-2MG FILM",
+        )
+        for (line in misreads) {
+            assertEquals(line, "Buprenorphine/Naloxone", parse(line, *filmRest).name.value)
+        }
+        // A wrapped heading: "Buprenorphine and" with "Naloxone" on the next line.
+        assertEquals("Buprenorphine/Naloxone", parse("Buprenorphine and", "Naloxone", *filmRest).name.value)
+        // The directions are still read the same way.
+        val d = parse("BUPRENORPHINEINALOX 8-2MG SL FILM", *filmRest)
+        assertEquals("Place 2.5 film under the tongue daily", d.directions.value)
+        assertEquals("2.5 films", d.dose.value)
+        assertEquals("8-2 mg", d.strength.value)
+    }
+
+    @Test fun nameDropsSaltsFormsAndOtherText() {
+        assertEquals("Losartan", parse("LOSARTAN POTASSIUM 50 MG TAB", "TAKE 1 TABLET DAILY").name.value)
+        assertEquals("Metoprolol", parse("METOPROLOL SUCC ER 25MG TAB", "TAKE 1 TABLET DAILY").name.value)
+        assertEquals("Gabapentin", parse("GABAPENTINCAP 300MG", "TAKE 1 CAPSULE DAILY").name.value)
+        assertEquals("Lisinopril", parse("LISINOPRIL 10MG TAB - JANE", "TAKE 1 TABLET DAILY").name.value)
+        assertEquals("Tramadol", parse("TRAMADOL HCL 50MG TAB DR SMITH", "TAKE 1 TABLET DAILY").name.value)
+        assertEquals("Losartan/Hydrochlorothiazide", parse("LOSARTAN-HCTZ 50-12.5MG TAB", "TAKE 1 TABLET DAILY").name.value)
+        assertEquals("Amoxicillin/Clavulanate", parse("AMOX-CLAV 875-125MG TAB", "TAKE 1 TABLET TWICE DAILY").name.value)
+        // A medicine Daydose doesn't know: salts, release type and a merged patient name are left out.
+        assertEquals("Zorbatrix", parse("ZORBATRIX HCL ER 25 MG TAB", "TAKE 1 TABLET DAILY").name.value)
+        assertEquals("Zorbatrix", parse("JANE SAMPLE ZORBATRIX 25 MG TAB", "TAKE 1 TABLET DAILY").name.value)
+        assertEquals("Sodium Bicarbonate", parse("SODIUM BICARBONATE 650 MG TAB", "TAKE 1 TABLET DAILY").name.value)
+    }
+
+    @Test fun tidyNameKeepsNamesWithNumbers() {
+        assertEquals("Vitamin D3", LabelParser.tidyName("Vitamin D3"))
+        assertEquals("Omega-3", LabelParser.tidyName("Omega-3"))
+        assertEquals("Insulin glargine", LabelParser.tidyName("Insulin glargine"))
+        assertEquals("Buprenorphine/Naloxone", LabelParser.tidyName("Buprenorphine/Naloxone 8-2mg SL Film"))
+        assertEquals("Lisinopril", LabelParser.tidyName("Lisinopril 10 mg tablet Rx 123456"))
+    }
 }
