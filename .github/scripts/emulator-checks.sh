@@ -48,7 +48,11 @@ adb shell am force-stop $PKG
 adb shell am start -W -n $PKG/com.daydose.app.MainActivity >>"$LOG" 2>&1
 sleep 1
 other=$(splash_share)
-adb shell am force-stop $PKG
+# force-stop puts the app in Android's "stopped" state, which blocks the boot broadcast the reboot
+# check needs. Opening it from the icon again clears that, like the first launch above.
+adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n $PKG/com.daydose.app.MainActivity >>"$LOG" 2>&1
+sleep 3
+adb shell input keyevent KEYCODE_HOME
 if [ "${first:-0}" -ge 50 ] && [ "${later:-100}" -le 10 ] && [ "${other:-100}" -le 10 ]; then
   note "Splash" "Logo screen filled ${first}% of the screen on opening from the icon, ${later}% after 4 seconds, ${other}% when opened another way"
 else
