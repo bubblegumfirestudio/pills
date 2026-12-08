@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -283,7 +284,7 @@ private fun Intro(added: Int, onBack: () -> Unit, onCamera: () -> Unit, onGaller
         }
 
         BigButton("Scan prescription label", onCamera, leading = { Icon(Icons.Rounded.CameraAlt, contentDescription = null) })
-        OutlinedButton(onClick = onGallery, shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth().height(56.dp)) {
+        OutlinedButton(onClick = onGallery, shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
             Icon(Icons.Rounded.PhotoLibrary, contentDescription = null, tint = Day.colors.accent)
             Text("  Use a photo I already took", color = Day.colors.ink, style = MaterialTheme.typography.titleSmall)
         }
@@ -346,7 +347,7 @@ private fun Unreadable(photo: String, onBack: () -> Unit, onRetake: () -> Unit, 
             }
         }
         BigButton("Retake photo", onRetake, leading = { Icon(Icons.Rounded.CameraAlt, contentDescription = null) })
-        OutlinedButton(onClick = onTypeIn, shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth().height(56.dp)) {
+        OutlinedButton(onClick = onTypeIn, shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
             Icon(Icons.Rounded.Edit, contentDescription = null, tint = Day.colors.accent)
             Text("  Type it in instead", color = Day.colors.ink, style = MaterialTheme.typography.titleSmall)
         }
@@ -359,7 +360,7 @@ private fun defaultTimes(kind: ScheduleKind, times: List<Int>) = times.ifEmpty {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Review(
+internal fun Review(
     draft: LabelDraft,
     photo: String,
     bottleNumber: Int,
@@ -400,7 +401,7 @@ private fun Review(
     fun buildMed(base: Medication?): Medication {
         val scheduled = remind && times.isNotEmpty()
         val freq = if (scheduled) frequency else Frequency.AS_NEEDED
-        val units = Regex("""^\s*(\d+)""").find(dose)?.groupValues?.get(1)?.toIntOrNull()?.coerceAtLeast(1) ?: base?.unitsPerDose ?: 1
+        val units = com.daydose.app.data.DoseAmount.units(dose) ?: base?.unitsPerDose ?: 1
         val qty = stock.trim().toIntOrNull()
         val today = LocalDate.now().toEpochDay()
         val nextColor = PillColors.drop(1)[meds.size % (PillColors.size - 1)]
@@ -542,11 +543,21 @@ private fun Review(
                 ScanField("Name", name, { name = it }, draft.name.read, name != draft.name.value, capitalization = KeyboardCapitalization.Words)
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     ScanField("Strength", strength, { strength = it }, draft.strength.read, strength != draft.strength.value, Modifier.weight(1f), placeholder = "e.g. 10 mg")
-                    ScanField("Each dose", dose, { dose = it }, draft.dose.read, dose != draft.dose.value, Modifier.weight(1f), placeholder = "e.g. 1 tablet")
+                    ScanField("Each dose", dose, { dose = it }, draft.dose.read, dose != draft.dose.value, Modifier.weight(1f), placeholder = "As on the label")
                 }
                 if (draft.dose.read != Read.MISSING && dose == draft.dose.value && dose.isNotBlank()) {
                     Text(
-                        "Dose filled in from the directions" + (if (draft.dose.read == Read.CHECK) ". The label doesn't say tablets, films or similar, so add that if you like." else ". Please check it."),
+                        "Suggested from the directions. Please check it against the label.",
+                        style = MaterialTheme.typography.bodySmall, color = Day.colors.muted,
+                    )
+                } else if (dose.isBlank() && draft.doseHint.isNotBlank()) {
+                    Text(
+                        "We left the dose blank because it wasn't clear. The label seems to say “${draft.doseHint.lowercase()}”. Type the dose as the label shows it, for example 2 tablets.",
+                        style = MaterialTheme.typography.bodySmall, color = Day.colors.warnInk,
+                    )
+                } else if (dose.isBlank()) {
+                    Text(
+                        "We left the dose blank because we couldn't read it. Type it as the label shows it.",
                         style = MaterialTheme.typography.bodySmall, color = Day.colors.muted,
                     )
                 }
@@ -613,7 +624,7 @@ private fun Review(
                 }
 
                 if (unclearOrPrn && !remind) {
-                    OutlinedButton(onClick = { remind = true }, shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth().height(52.dp)) {
+                    OutlinedButton(onClick = { remind = true }, shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
                         Text("Pick reminder times myself", color = Day.colors.ink, style = MaterialTheme.typography.titleSmall)
                     }
                 }
@@ -858,7 +869,7 @@ private fun Saved(
         ReferenceOffer(med, productChanged, onFindReference)
         Spacer(Modifier.height(4.dp))
         BigButton("Scan next bottle", onNext, leading = { Icon(Icons.Rounded.CameraAlt, contentDescription = null) })
-        OutlinedButton(onClick = onDone, shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth().height(56.dp)) {
+        OutlinedButton(onClick = onDone, shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
             Text("I'm done", color = Day.colors.ink, style = MaterialTheme.typography.titleSmall)
         }
     }
@@ -888,8 +899,9 @@ private fun ReferenceOffer(med: Medication, productChanged: Boolean, onFind: () 
             },
             style = MaterialTheme.typography.bodyMedium, color = if (productChanged) Day.colors.warnInk else Day.colors.muted,
         )
-        OutlinedButton(onClick = onFind, shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth().height(52.dp)) {
+        OutlinedButton(onClick = onFind, shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
             Text(if (productChanged) "Update photo for new refill" else "Find reference photo", color = Day.colors.ink, style = MaterialTheme.typography.titleSmall)
         }
     }
 }
+

@@ -86,7 +86,7 @@ jobs:
           echo "::notice title=Version::versionCode $VERSION_CODE"
 
       - name: Attach signed bundle to a pre-release (easy download for Play Console)
-        if: github.event_name == 'push' && steps.key.outputs.path != ''
+        if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && steps.key.outputs.path != ''
         run: |
           cp app/build/outputs/bundle/release/app-release.aab "daydose-$VERSION_CODE.aab"
           gh release create "build-$VERSION_CODE" "daydose-$VERSION_CODE.aab" \
@@ -129,7 +129,7 @@ jobs:
     # Beta acceptance checks on a real Android emulator: locked-screen reminder, notification
     # actions, schedule edits, BP corrections, offline PDF, and a reminder surviving a reboot.
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 70
     steps:
       - uses: actions/checkout@v5
 
@@ -142,9 +142,24 @@ jobs:
 
       - name: Build app and test APKs
         shell: bash
+        env:
+          SMOKE_DEBUG_SIGNING: '1'
         run: |
           set -o pipefail
-          ./gradlew --no-daemon assembleDebug assembleDebugAndroidTest 2>&1 | tee "$RUNNER_TEMP/gradle.log"
+          # The release build here is signed with the debug key, only so the shrunk (R8) app can be
+          # installed and opened on the emulator. Play uploads come from the build job.
+          ./gradlew --no-daemon assembleDebug assembleDebugAndroidTest assembleRelease 2>&1 | tee "$RUNNER_TEMP/gradle.log"
+
+      - name: Build the previous beta (build 16) for the update check
+        shell: bash
+        run: |
+          set -o pipefail
+          git fetch --depth=1 origin tag build-16 2>&1 | tail -2
+          git worktree add "$RUNNER_TEMP/beta16" build-16
+          (cd "$RUNNER_TEMP/beta16" && ./gradlew --no-daemon assembleDebug 2>&1 | tail -5)
+          cp "$RUNNER_TEMP/beta16/app/build/outputs/apk/debug/app-debug.apk" "$RUNNER_TEMP/beta16.apk" \
+            && echo "::notice title=Update check::Built build 16 for the update test" \
+            || echo "::warning title=Update check::Couldn't build build 16, so the update test will be skipped"
 
       - name: Enable KVM
         run: |
@@ -162,6 +177,20 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           script: bash .github/scripts/emulator-checks.sh
+
+      - name: Attach QA screenshots to a pre-release
+        if: always() && github.event_name == 'push'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          dir="$RUNNER_TEMP/qa"
+          [ -d "$dir" ] && [ -n "$(ls -A "$dir")" ] || { echo "No screenshots"; exit 0; }
+          (cd "$dir" && zip -q -r "$RUNNER_TEMP/qa-shots-${{ github.run_number }}.zip" .)
+          gh release create "qa-${{ github.run_number }}" "$RUNNER_TEMP/qa-shots-${{ github.run_number }}.zip" \
+            --target "$GITHUB_SHA" --prerelease --latest=false \
+            --title "QA screenshots ${{ github.run_number }}" --notes "Emulator screenshots from the release checks. Not an app build."
+          echo "::notice title=QA screenshots::Attached to release qa-${{ github.run_number }}"
 
       - name: Show build errors as annotations
         if: failure()

@@ -119,7 +119,7 @@ private fun MedRow(med: Medication, onClick: () -> Unit) {
     ) {
         MedImage(med, size = 48.dp)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(med.displayName, style = MaterialTheme.typography.titleSmall, color = Day.colors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(med.displayName, style = MaterialTheme.typography.titleSmall, color = Day.colors.ink, maxLines = 3, overflow = TextOverflow.Ellipsis)
             Text(scheduleSummary(med) { formatMinutes(context, it) }, style = MaterialTheme.typography.bodySmall, color = Day.colors.muted, maxLines = 2)
             val supply = Schedule.daysOfSupply(med)
             if (!med.active) {

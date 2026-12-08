@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -333,7 +334,7 @@ private fun HeroCard(state: TodayState, isToday: Boolean) {
                     sub = listOf(whenText, next.med.instructions).filter { it.isNotBlank() }.joinToString(" · ")
                 }
             }
-            Text(title, color = Color.White, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(title, color = Color.White, style = MaterialTheme.typography.titleLarge, maxLines = 5, overflow = TextOverflow.Ellipsis)
             if (sub.isNotBlank()) Text(sub, color = colors.heroMuted, style = MaterialTheme.typography.bodyMedium)
             if (state.streak > 1 && !Day.easy) {
                 Text("${state.streak}-day on-time streak", color = colors.accentBright, style = MaterialTheme.typography.labelMedium)
@@ -441,10 +442,10 @@ private fun DoseCard(item: DoseItem, onTap: (DoseItem) -> Unit, onTake: (DoseIte
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 item.med.displayName, style = MaterialTheme.typography.labelLarge, color = colors.ink,
-                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                maxLines = 3, overflow = TextOverflow.Ellipsis,
             )
             val detail = listOf(item.med.dose, item.med.instructions).filter { it.isNotBlank() }.joinToString(" · ")
-            Text(detail, style = MaterialTheme.typography.bodySmall, color = colors.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(detail, style = MaterialTheme.typography.bodySmall, color = colors.muted, maxLines = 3, overflow = TextOverflow.Ellipsis)
             if (item.state == DoseState.OVERDUE) {
                 Text("Unconfirmed", style = MaterialTheme.typography.labelMedium, color = colors.danger)
             }
@@ -485,14 +486,14 @@ private fun AsNeededSection(meds: List<Medication>, items: List<DoseItem>, onLog
             ) {
                 MedImage(med, size = if (Day.easy) 56.dp else 44.dp)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(med.displayName, style = MaterialTheme.typography.labelLarge, color = Day.colors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(med.displayName, style = MaterialTheme.typography.labelLarge, color = Day.colors.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Text(
                         if (logged.isEmpty()) "Not taken today"
                         else "Taken ${logged.size}× · last ${formatTime(context, logged.maxOf { it.scheduledAt })}",
                         style = MaterialTheme.typography.bodySmall, color = Day.colors.muted,
                     )
                 }
-                OutlinedButton(onClick = { onLog(med) }, shape = RoundedCornerShape(20.dp), modifier = Modifier.height(40.dp)) {
+                OutlinedButton(onClick = { onLog(med) }, shape = RoundedCornerShape(20.dp), modifier = Modifier.heightIn(min = 40.dp)) {
                     Text("Log dose", color = Day.colors.ink)
                 }
             }
@@ -533,7 +534,7 @@ private fun DoseSheet(item: DoseItem, onDismiss: () -> Unit, onTake: () -> Unit,
                 Column {
                     Text(item.med.displayName, style = MaterialTheme.typography.titleLarge, color = Day.colors.ink)
                     Text(
-                        "Scheduled ${formatTime(context, item.scheduledAt)} · ${item.med.dose}",
+                        listOf("Scheduled ${formatTime(context, item.scheduledAt)}", item.med.dose).filter { it.isNotBlank() }.joinToString(" · "),
                         style = MaterialTheme.typography.bodyMedium, color = Day.colors.muted,
                     )
                 }
@@ -549,13 +550,13 @@ private fun DoseSheet(item: DoseItem, onDismiss: () -> Unit, onTake: () -> Unit,
                         style = MaterialTheme.typography.labelLarge, color = Day.colors.muted,
                     )
                     if (item.state == DoseState.TAKEN) {
-                        OutlinedButton(onClick = { pickTime = true }, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(26.dp)) {
+                        OutlinedButton(onClick = { pickTime = true }, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp), shape = RoundedCornerShape(26.dp)) {
                             Icon(Icons.Rounded.Schedule, contentDescription = null, tint = Day.colors.ink)
                             Spacer(Modifier.width(8.dp))
                             Text("Change the time I took it", color = Day.colors.ink)
                         }
                     }
-                    OutlinedButton(onClick = onUndo, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(26.dp)) {
+                    OutlinedButton(onClick = onUndo, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp), shape = RoundedCornerShape(26.dp)) {
                         Icon(Icons.Rounded.Undo, contentDescription = null, tint = Day.colors.ink)
                         Spacer(Modifier.width(8.dp))
                         Text("Undo", color = Day.colors.ink)
@@ -565,12 +566,12 @@ private fun DoseSheet(item: DoseItem, onDismiss: () -> Unit, onTake: () -> Unit,
                     Text("You can log this dose on the day.", style = MaterialTheme.typography.bodyMedium, color = Day.colors.muted)
                 } else {
                     BigButton(if (isPastDay) "Mark as taken on time" else "Mark as taken now", onTake, leading = { Icon(Icons.Rounded.Check, contentDescription = null) })
-                    OutlinedButton(onClick = { pickTime = true }, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(26.dp)) {
+                    OutlinedButton(onClick = { pickTime = true }, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp), shape = RoundedCornerShape(26.dp)) {
                         Icon(Icons.Rounded.Schedule, contentDescription = null, tint = Day.colors.ink)
                         Spacer(Modifier.width(8.dp))
                         Text("Taken at a different time", color = Day.colors.ink)
                     }
-                    OutlinedButton(onClick = onSkip, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(26.dp)) {
+                    OutlinedButton(onClick = onSkip, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp), shape = RoundedCornerShape(26.dp)) {
                         Icon(Icons.Rounded.Close, contentDescription = null, tint = Day.colors.ink)
                         Spacer(Modifier.width(8.dp))
                         Text("Skip this dose", color = Day.colors.ink)

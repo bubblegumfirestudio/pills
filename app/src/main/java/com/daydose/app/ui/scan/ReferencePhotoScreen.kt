@@ -5,8 +5,6 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,6 +14,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -82,7 +81,6 @@ private sealed interface RefState {
     data class Searching(val what: String) : RefState
     data class Message(val text: String, val problem: Boolean) : RefState
     /** Several products share some markings: the person picks one, or keeps their own photo. */
-    data class Choose(val candidates: List<RefCandidate>, val pictures: Map<RefCandidate, Picture>) : RefState
     data class Confirm(val candidate: RefCandidate, val imageIndex: Int, val picture: Picture?) : RefState
     data object Saved : RefState
 }
@@ -131,12 +129,17 @@ fun ReferencePhotoScreen(medId: Long, refill: Boolean, onDone: () -> Unit) {
             is LookupResult.Failed -> RefState.Message(result.reason, problem = true)
             is LookupResult.NotFound -> RefState.Message(result.reason, problem = false)
             is LookupResult.Found -> {
+                // Only one exact product is ever offered. Partial or several matches are not shown,
+                // so a look-alike picture can never be saved by mistake.
                 val specific = result.specific
                 if (specific != null) {
                     RefState.Confirm(specific, 0, specific.images.firstOrNull()?.let { picture(it.url) })
                 } else {
-                    val pics = result.candidates.mapNotNull { cand -> cand.images.firstOrNull()?.let { img -> picture(img.url)?.let { cand to it } } }.toMap()
-                    RefState.Choose(result.candidates, pics)
+                    RefState.Message(
+                        "No single product matched exactly, so no reference picture is offered. Your own photo stays as it is. " +
+                            "Check the code or markings and try again, or ask your pharmacist.",
+                        problem = false,
+                    )
                 }
             }
         }
@@ -285,7 +288,7 @@ fun ReferencePhotoScreen(medId: Long, refill: Boolean, onDone: () -> Unit) {
                         RefField("Product code (NDC)", ndc, { v -> ndc = v.filter { it.isDigit() || it == '-' }.take(13) }, KeyboardType.Number)
                         OutlinedButton(
                             onClick = ::searchNdc, enabled = ndc.count { it.isDigit() } >= 10 && state !is RefState.Searching,
-                            shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth().height(52.dp),
+                            shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
                         ) { Text("Search by product code", color = Day.colors.ink, style = MaterialTheme.typography.titleSmall) }
                     }
 
@@ -315,7 +318,7 @@ fun ReferencePhotoScreen(medId: Long, refill: Boolean, onDone: () -> Unit) {
                             }
                             OutlinedButton(
                                 onClick = ::searchImprint, enabled = imprint.any { it.isLetterOrDigit() } && state !is RefState.Searching,
-                                shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth().height(52.dp),
+                                shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
                             ) { Text("Search by markings", color = Day.colors.ink, style = MaterialTheme.typography.titleSmall) }
                         }
                     } else if (film) {
@@ -339,7 +342,6 @@ fun ReferencePhotoScreen(medId: Long, refill: Boolean, onDone: () -> Unit) {
                             Text(s.what, style = MaterialTheme.typography.bodyLarge, color = Day.colors.ink)
                         }
                         is RefState.Message -> Note(s.text, s.problem)
-                        is RefState.Choose -> ChooseCandidate(s) { cand -> state = RefState.Confirm(cand, 0, s.pictures[cand]) }
                         else -> Unit
                     }
 
@@ -398,27 +400,6 @@ private fun RemotePicture(picture: Picture?, modifier: Modifier) {
 }
 
 @Composable
-private fun ChooseCandidate(s: RefState.Choose, onPick: (RefCandidate) -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Note(
-            "No pill matched every marking. These share some of them. If one is clearly yours, tap it to compare. " +
-                "If you're not sure, keep your own photo and check with your pharmacist.",
-            problem = true,
-        )
-        s.candidates.forEach { cand ->
-            Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Day.colors.card)
-                    .border(1.5.dp, Day.colors.line, RoundedCornerShape(16.dp)).clickable { onPick(cand) }.padding(10.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
-            ) {
-                RemotePicture(s.pictures[cand], Modifier.size(72.dp))
-                Text(cand.description, style = MaterialTheme.typography.bodyMedium, color = Day.colors.ink, modifier = Modifier.weight(1f))
-            }
-        }
-    }
-}
-
-@Composable
 private fun ConfirmMatch(
     ownPhoto: String,
     ownLabel: String,
@@ -463,7 +444,7 @@ private fun ConfirmMatch(
             style = MaterialTheme.typography.labelSmall, color = Day.colors.muted,
         )
         BigButton("Yes, it matches. Save it", onYes, enabled = picture != null)
-        OutlinedButton(onClick = onNo, shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth().height(56.dp)) {
+        OutlinedButton(onClick = onNo, shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
             Text("No, keep my own photo", color = Day.colors.ink, style = MaterialTheme.typography.titleSmall)
         }
         Text(

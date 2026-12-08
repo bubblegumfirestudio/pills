@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -141,7 +142,7 @@ fun HealthScreen(onOpenReport: () -> Unit = {}) {
                 OutlinedButton(
                     onClick = { timer = true },
                     shape = RoundedCornerShape(28.dp),
-                    modifier = Modifier.fillMaxWidth().height(52.dp),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
                 ) {
                     Icon(Icons.Rounded.Timer, contentDescription = null, tint = Day.colors.accent)
                     Text("  5-minute rest timer", color = Day.colors.ink, style = MaterialTheme.typography.titleSmall)
@@ -149,7 +150,7 @@ fun HealthScreen(onOpenReport: () -> Unit = {}) {
                 OutlinedButton(
                     onClick = onOpenReport,
                     shape = RoundedCornerShape(28.dp),
-                    modifier = Modifier.fillMaxWidth().height(52.dp),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
                 ) {
                     Icon(Icons.Rounded.IosShare, contentDescription = null, tint = Day.colors.accent)
                     Text("  Share report with your doctor", color = Day.colors.ink, style = MaterialTheme.typography.titleSmall)
@@ -413,10 +414,10 @@ private fun ReadingForm(initial: BpReading, onSave: (BpReading) -> Unit, onDelet
         }
         Text("When was it measured?", style = MaterialTheme.typography.titleSmall, color = Day.colors.ink)
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            OutlinedButton(onClick = { pickDate = true }, modifier = Modifier.weight(1f).height(56.dp), shape = RoundedCornerShape(16.dp)) {
+            OutlinedButton(onClick = { pickDate = true }, modifier = Modifier.weight(1f).heightIn(min = 56.dp), shape = RoundedCornerShape(16.dp)) {
                 Text(dayLabel(date), color = Day.colors.ink, style = MaterialTheme.typography.titleSmall)
             }
-            OutlinedButton(onClick = { pickTime = true }, modifier = Modifier.weight(1f).height(56.dp), shape = RoundedCornerShape(16.dp)) {
+            OutlinedButton(onClick = { pickTime = true }, modifier = Modifier.weight(1f).heightIn(min = 56.dp), shape = RoundedCornerShape(16.dp)) {
                 Text(formatMinutes(context, minutes), color = Day.colors.ink, style = MaterialTheme.typography.titleSmall)
             }
         }

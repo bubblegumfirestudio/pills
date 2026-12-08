@@ -33,6 +33,12 @@ class BillingManager(private val context: Context, private val settings: Setting
     /** Null until Play returns the product, which hides the purchase button. */
     val product: StateFlow<ProductDetails?> = _product.asStateFlow()
 
+    private val _notice = MutableStateFlow<String?>(null)
+    /** A message about a purchase that the person should see, such as a pending payment. Cleared by [clearNotice]. */
+    val notice: StateFlow<String?> = _notice.asStateFlow()
+
+    fun clearNotice() { _notice.value = null }
+
     private val client: BillingClient = BillingClient.newBuilder(context)
         .setListener(this)
         .enablePendingPurchases(PendingPurchasesParams.newBuilder().enableOneTimeProducts().build())
@@ -55,7 +61,7 @@ class BillingManager(private val context: Context, private val settings: Setting
         })
     }
 
-    private fun refresh() {
+    private fun refresh(onOwned: ((Boolean?) -> Unit)? = null) {
         val params = QueryProductDetailsParams.newBuilder()
             .setProductList(
                 listOf(
@@ -78,6 +84,9 @@ class BillingManager(private val context: Context, private val settings: Setting
                 val owned = purchases.any { PRODUCT_ID in it.products && it.purchaseState == Purchase.PurchaseState.PURCHASED }
                 settings.update { it.copy(adsRemoved = owned) }
                 purchases.forEach(::acknowledge)
+                onOwned?.invoke(owned)
+            } else {
+                onOwned?.invoke(null)
             }
         }
     }
@@ -95,13 +104,42 @@ class BillingManager(private val context: Context, private val settings: Setting
         client.launchBillingFlow(activity, params)
     }
 
-    fun restore() = start()
+    /** Checks Google Play for an earlier purchase and reports what it found in plain words. */
+    fun restore(onResult: (String) -> Unit) {
+        fun report(owned: Boolean?) = onResult(
+            when (owned) {
+                true -> "Purchase found. Ads are removed on this phone."
+                false -> "No Remove ads purchase was found for the Google account signed in to the Play Store on this phone."
+                null -> "Couldn't reach Google Play. Check your internet connection and that you're signed in to the Play Store, then try again."
+            },
+        )
+        if (client.isReady) {
+            refresh(::report)
+            return
+        }
+        client.startConnection(object : BillingClientStateListener {
+            override fun onBillingSetupFinished(result: BillingResult) {
+                if (result.responseCode == BillingResponseCode.OK) refresh(::report) else report(null)
+            }
+
+            override fun onBillingServiceDisconnected() = Unit
+        })
+    }
 
     override fun onPurchasesUpdated(result: BillingResult, purchases: MutableList<Purchase>?) {
-        if (result.responseCode == BillingResponseCode.OK && purchases != null) {
-            purchases.forEach(::acknowledge)
-        } else if (result.responseCode == BillingResponseCode.ITEM_ALREADY_OWNED) {
-            settings.update { it.copy(adsRemoved = true) }
+        when {
+            result.responseCode == BillingResponseCode.OK && purchases != null -> {
+                purchases.forEach(::acknowledge)
+                if (purchases.any { PRODUCT_ID in it.products && it.purchaseState == Purchase.PurchaseState.PENDING }) {
+                    _notice.value = "Your payment is pending. Ads will be removed as soon as Google Play confirms it."
+                }
+            }
+            result.responseCode == BillingResponseCode.ITEM_ALREADY_OWNED -> {
+                settings.update { it.copy(adsRemoved = true) }
+                _notice.value = "You already own Remove ads, so ads are now removed."
+            }
+            result.responseCode == BillingResponseCode.USER_CANCELED -> Unit
+            else -> _notice.value = "The purchase didn't finish. Please try again in a little while."
         }
     }
 

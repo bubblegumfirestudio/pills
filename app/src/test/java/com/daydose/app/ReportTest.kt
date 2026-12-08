@@ -19,7 +19,7 @@ import java.time.ZoneId
 class ReportTest {
     private val zone = ZoneId.of("America/Chicago")
     private val start = LocalDate.of(2026, 11, 1)
-    private val med = Medication(id = 1, name = "Amlodipine", strength = "5 mg", times = "480,1200", startEpochDay = start.toEpochDay())
+    private val med = Medication(id = 1, name = "Amlodipine", strength = "5 mg", dose = "1 tablet", times = "480,1200", startEpochDay = start.toEpochDay())
     private val prn = Medication(id = 2, name = "Tylenol", frequency = Frequency.AS_NEEDED, startEpochDay = start.toEpochDay())
 
     private fun at(date: LocalDate, minutes: Int) = Schedule.toMillis(date, minutes, zone)

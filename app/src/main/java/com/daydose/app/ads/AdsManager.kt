@@ -13,7 +13,10 @@ import androidx.compose.ui.viewinterop.AndroidView
 import com.daydose.app.BuildConfig
 import com.daydose.app.container
 import com.daydose.app.data.SettingsStore
+import android.util.Log
+import com.google.android.gms.ads.AdListener
 import com.google.android.gms.ads.AdRequest
+import com.google.android.gms.ads.LoadAdError
 import com.google.android.gms.ads.AdSize
 import com.google.android.gms.ads.AdView
 import com.google.android.gms.ads.MobileAds
@@ -81,6 +84,11 @@ fun AdBanner(modifier: Modifier = Modifier) {
             AdView(ctx).apply {
                 adUnitId = BuildConfig.ADMOB_BANNER_ID
                 setAdSize(AdSize.getCurrentOrientationAnchoredAdaptiveBannerAdSize(ctx, width))
+                // One log line per banner so release checks can confirm ads load (or why not).
+                adListener = object : AdListener() {
+                    override fun onAdLoaded() { Log.i("DaydoseAds", "banner loaded") }
+                    override fun onAdFailedToLoad(error: LoadAdError) { Log.i("DaydoseAds", "banner failed: ${error.code} ${error.message}") }
+                }
                 loadAd(AdRequest.Builder().build())
             }
         },

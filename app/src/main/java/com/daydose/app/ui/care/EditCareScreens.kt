@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -213,7 +214,7 @@ fun EditAppointmentScreen(appointmentId: Long, initialDay: Long, onDone: () -> U
                     Icon(Icons.Rounded.CalendarMonth, contentDescription = null, tint = Day.colors.accent)
                     Text("  " + date.format(DateTimeFormatter.ofPattern("EEE, MMM d", Locale.getDefault())), color = Day.colors.ink, style = MaterialTheme.typography.titleSmall)
                 }
-                OutlinedButton(onClick = { pickTime = true }, shape = RoundedCornerShape(16.dp), modifier = Modifier.weight(1f).height(60.dp)) {
+                OutlinedButton(onClick = { pickTime = true }, shape = RoundedCornerShape(16.dp), modifier = Modifier.weight(1f).heightIn(min = 60.dp)) {
                     Icon(Icons.Rounded.Schedule, contentDescription = null, tint = Day.colors.accent)
                     Text("  " + formatMinutes(context, minutes), color = Day.colors.ink, style = MaterialTheme.typography.titleSmall)
                 }

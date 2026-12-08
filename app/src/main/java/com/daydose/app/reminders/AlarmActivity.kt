@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
@@ -194,7 +195,7 @@ private fun AlarmContent(at: Long, test: Boolean, onTake: () -> Unit, onSnooze: 
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Button(
                 onClick = onTake,
-                modifier = Modifier.fillMaxWidth().height(64.dp),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp),
                 shape = RoundedCornerShape(32.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color.White),
             ) {
@@ -205,13 +206,13 @@ private fun AlarmContent(at: Long, test: Boolean, onTake: () -> Unit, onSnooze: 
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 OutlinedButton(
                     onClick = onSnooze,
-                    modifier = Modifier.weight(1f).height(56.dp).border(1.5.dp, outline, RoundedCornerShape(28.dp)),
+                    modifier = Modifier.weight(1f).heightIn(min = 56.dp).border(1.5.dp, outline, RoundedCornerShape(28.dp)),
                     shape = RoundedCornerShape(28.dp),
                     border = null,
                 ) { Text("Snooze ${context.container.settings.current.snoozeMinutes} min", color = Color.White, fontFamily = Inter, fontWeight = FontWeight.SemiBold, fontSize = 16.sp) }
                 OutlinedButton(
                     onClick = onSkip,
-                    modifier = Modifier.weight(1f).height(56.dp).border(1.5.dp, outline, RoundedCornerShape(28.dp)),
+                    modifier = Modifier.weight(1f).heightIn(min = 56.dp).border(1.5.dp, outline, RoundedCornerShape(28.dp)),
                     shape = RoundedCornerShape(28.dp),
                     border = null,
                 ) { Text("Skip dose", color = Color.White, fontFamily = Inter, fontWeight = FontWeight.SemiBold, fontSize = 16.sp) }

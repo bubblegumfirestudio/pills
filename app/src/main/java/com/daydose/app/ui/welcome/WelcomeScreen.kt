@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -173,7 +174,7 @@ fun WelcomeScreen(onFinish: () -> Unit) {
                             OutlinedButton(
                                 onClick = { permission.launch(Manifest.permission.POST_NOTIFICATIONS) },
                                 shape = RoundedCornerShape(28.dp),
-                                modifier = Modifier.fillMaxWidth().height(56.dp),
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
                             ) {
                                 Icon(Icons.Rounded.Notifications, contentDescription = null, tint = Day.colors.accent)
                                 Text("  Allow reminders", color = Day.colors.ink, style = MaterialTheme.typography.titleSmall)
@@ -193,7 +194,7 @@ fun WelcomeScreen(onFinish: () -> Unit) {
                 OutlinedButton(
                     onClick = { page-- },
                     shape = RoundedCornerShape(28.dp),
-                    modifier = Modifier.weight(1f).height(56.dp),
+                    modifier = Modifier.weight(1f).heightIn(min = 56.dp),
                 ) { Text("Back", color = Day.colors.ink, style = MaterialTheme.typography.titleMedium) }
             }
             BigButton(

@@ -106,9 +106,9 @@ fun HistoryScreen(onOpenReport: () -> Unit) {
         }
 
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Stat(pct?.let { "$it%" } ?: "–", "Taken, 30 days", Modifier.weight(1f))
+            Stat(pct?.let { "$it%" } ?: "–", "Taken in the last 30 days", Modifier.weight(1f))
             Stat("$streak", "Day streak", Modifier.weight(1f))
-            Stat("$missed30", "Unconfirmed, 30 days", Modifier.weight(1f))
+            Stat("$missed30", "Not marked in the last 30 days", Modifier.weight(1f))
         }
 
         DayCard {
