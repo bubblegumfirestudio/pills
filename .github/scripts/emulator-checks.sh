@@ -116,6 +116,8 @@ note "Screenshots" "$(ls "$QA/qa-shots" 2>/dev/null | wc -l) screenshots collect
 # Opening it another way (a reminder or a link) never shows it.
 splash_share() { adb exec-out screencap -p > "${RUNNER_TEMP:-/tmp}/splash.png" && python3 .github/scripts/splash_share.py "${RUNNER_TEMP:-/tmp}/splash.png"; }
 adb shell input keyevent KEYCODE_WAKEUP; adb shell wm dismiss-keyguard
+# The emulator's own launcher sometimes shows "isn't responding" over everything; close it first.
+adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS >/dev/null 2>&1
 adb shell am force-stop $PKG
 adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n $PKG/com.daydose.app.MainActivity >>"$LOG" 2>&1
 first=$(splash_share)
