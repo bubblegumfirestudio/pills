@@ -82,7 +82,7 @@ adb shell appops set $PKG SCHEDULE_EXACT_ALARM allow
 adb shell am start -W -n $PKG/com.daydose.app.MainActivity >>"$LOG" 2>&1
 sleep 3
 
-adb logcat -c -b crash 2>/dev/null
+adb logcat -c -b all 2>/dev/null
 # 1. Acceptance tests (everything except the reboot setup).
 out=$(adb shell am instrument -w -r -e notClass $SPECIAL $RUNNER 2>&1)
 echo "$out" >>"$LOG"
@@ -97,7 +97,7 @@ if echo "$out" | grep -q "INSTRUMENTATION_CODE: -1" && [ -z "$failed" ] && ! ech
   note "Emulator tests" "All acceptance tests passed ($passed tests)"
 else
   details=$(echo "$out" | tr -d '\r' | grep -A4 "INSTRUMENTATION_STATUS: stack=\|shortMsg\|longMsg" | head -40 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
-  crash=$(adb logcat -d -b crash 2>/dev/null | grep -A25 "FATAL EXCEPTION" | head -40 | enc)
+  crash=$( (adb logcat -d -b crash 2>/dev/null | grep -A25 "FATAL EXCEPTION" | head -30; adb logcat -d 2>/dev/null | grep -E "AndroidRuntime|TestRunner|Instrumentation|daydose|ActivityManager: (Process|Killing|Force)" | tail -30; echo "$out" | tr -d '\r' | head -15) | cut -c1-220 | enc)
   fail "Emulator tests failed" "Passed $passed. Failing: $failed%0A$details%0ACrash log:%0A$crash"
 fi
 
