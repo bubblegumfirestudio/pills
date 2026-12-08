@@ -15,10 +15,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -36,17 +33,13 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import com.daydose.app.R
-import com.daydose.app.ui.theme.Inter
 import kotlinx.coroutines.delay
 
 /** The Health division's splash colour, sampled from its logo (studio branding, approved 2026-12-07). */
 private val SplashBackground = Color(0xFF01161C)
-private val CreditColor = Color(0x99D8E6E8)
 
 /** How long the logo stays when the app opens from the home screen. A tap skips it. */
 private const val SHOW_MS = 1200L
@@ -92,15 +85,6 @@ fun StudioSplash(show: Boolean) {
                     .widthIn(max = 460.dp)
                     .aspectRatio(768f / 512f)
                     .semantics { contentDescription = "Bubblegum Fire Health Studio" },
-            )
-            Text(
-                "Founded by Justin Carney",
-                color = CreditColor,
-                fontFamily = Inter,
-                fontWeight = FontWeight.Medium,
-                fontSize = 13.sp,
-                letterSpacing = 0.4.sp,
-                modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 28.dp),
             )
         }
     }
