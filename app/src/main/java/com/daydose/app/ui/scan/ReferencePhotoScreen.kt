@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -287,7 +288,7 @@ fun ReferencePhotoScreen(medId: Long, refill: Boolean, onDone: () -> Unit) {
                         RefField("Product code (NDC)", ndc, { v -> ndc = v.filter { it.isDigit() || it == '-' }.take(13) }, KeyboardType.Number)
                         OutlinedButton(
                             onClick = ::searchNdc, enabled = ndc.count { it.isDigit() } >= 10 && state !is RefState.Searching,
-                            shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth().height(52.dp),
+                            shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
                         ) { Text("Search by product code", color = Day.colors.ink, style = MaterialTheme.typography.titleSmall) }
                     }
 
@@ -317,7 +318,7 @@ fun ReferencePhotoScreen(medId: Long, refill: Boolean, onDone: () -> Unit) {
                             }
                             OutlinedButton(
                                 onClick = ::searchImprint, enabled = imprint.any { it.isLetterOrDigit() } && state !is RefState.Searching,
-                                shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth().height(52.dp),
+                                shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
                             ) { Text("Search by markings", color = Day.colors.ink, style = MaterialTheme.typography.titleSmall) }
                         }
                     } else if (film) {
@@ -443,7 +444,7 @@ private fun ConfirmMatch(
             style = MaterialTheme.typography.labelSmall, color = Day.colors.muted,
         )
         BigButton("Yes, it matches. Save it", onYes, enabled = picture != null)
-        OutlinedButton(onClick = onNo, shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth().height(56.dp)) {
+        OutlinedButton(onClick = onNo, shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
             Text("No, keep my own photo", color = Day.colors.ink, style = MaterialTheme.typography.titleSmall)
         }
         Text(

@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -229,7 +230,7 @@ fun SettingsScreen(onBack: () -> Unit, onOpenTour: () -> Unit) {
                         testSent++
                     },
                     shape = RoundedCornerShape(24.dp),
-                    modifier = Modifier.fillMaxWidth().height(48.dp),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                 ) { Text(if (testSent == 0) "Send a test reminder" else "Test reminder coming in 5 seconds…", color = Day.colors.ink) }
                 Text(
                     "Lock your phone after tapping to see exactly what a real reminder does.",
@@ -283,11 +284,11 @@ fun SettingsScreen(onBack: () -> Unit, onOpenTour: () -> Unit) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedButton(
                         onClick = { exportLauncher.launch("daydose-backup-${LocalDate.now()}.json") },
-                        shape = RoundedCornerShape(24.dp), modifier = Modifier.weight(1f).height(48.dp),
+                        shape = RoundedCornerShape(24.dp), modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                     ) { Text("Save backup", color = Day.colors.ink) }
                     OutlinedButton(
                         onClick = { importLauncher.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) },
-                        shape = RoundedCornerShape(24.dp), modifier = Modifier.weight(1f).height(48.dp),
+                        shape = RoundedCornerShape(24.dp), modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                     ) { Text("Restore", color = Day.colors.ink) }
                 }
             }

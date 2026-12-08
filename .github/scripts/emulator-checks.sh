@@ -11,7 +11,18 @@ status=0
 # Classes that only run in their own step below, never in the main run.
 SPECIAL=com.daydose.app.RebootSetup,com.daydose.app.UpgradeSeed,com.daydose.app.UpgradeVerify,com.daydose.app.RestartPersistenceCheck
 
-note() { echo "::notice title=$1::$2"; }
+# GitHub shows at most 10 notices per step, so notes are collected and posted together at the end.
+NOTES="${RUNNER_TEMP:-/tmp}/notes.txt"
+: > "$NOTES"
+note() { echo "$1: $2" | sed 's/%0A/ | /g' >> "$NOTES"; echo "NOTE $1: $2"; }
+flush_notes() {
+  local n=0 chunk=""
+  while IFS= read -r line; do
+    chunk="$chunk$(echo "$line" | sed 's/%/%25/g')%0A"; n=$((n+1))
+    if [ $n -ge 4 ]; then echo "::notice title=Emulator results::$chunk"; chunk=""; n=0; fi
+  done < "$NOTES"
+  [ -n "$chunk" ] && echo "::notice title=Emulator results::$chunk"
+}
 fail() { echo "::error title=$1::$2"; status=1; }
 enc() { sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}'; }
 # Runs one instrumentation class and prints its output. Returns 0 only if it passed.
@@ -30,6 +41,9 @@ run_class() {
 last_fail() { enc < "${RUNNER_TEMP:-/tmp}/last_fail.txt"; }
 
 adb install -r -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk >>"$LOG" 2>&1 || fail "Install" "Test APK didn't install"
+# Keep the screen from timing out during the long test run.
+adb shell svc power stayon true
+adb shell settings put system screen_off_timeout 1800000
 
 # 0. Update from the previous beta: install build 16, add data to it, install this build over it.
 OLD="${RUNNER_TEMP:-/tmp}/beta16.apk"
@@ -103,6 +117,7 @@ adb shell input keyevent KEYCODE_WAKEUP; adb shell wm dismiss-keyguard
 adb shell am force-stop $PKG
 adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n $PKG/com.daydose.app.MainActivity >>"$LOG" 2>&1
 first=$(splash_share)
+cp "${RUNNER_TEMP:-/tmp}/splash.png" "$QA/splash_first.png" 2>/dev/null
 sleep 4
 later=$(splash_share)
 adb shell am force-stop $PKG
@@ -115,6 +130,9 @@ if [ "${first:-0}" -ge 50 ] && [ "${later:-100}" -le 10 ] && [ "${other:-100}" -
 else
   fail "Splash" "Logo screen share: ${first:-?}% on opening from the icon (want 50+), ${later:-?}% after 4 seconds (want 10 or less), ${other:-?}% when opened another way (want 10 or less)"
 fi
+
+# Let the screen sleep normally again, so the locked-screen check below is real.
+adb shell svc power stayon false
 
 # 2. Reboot: arm a dose reminder, restart the phone, and wait for it to fire.
 out=$(adb shell am instrument -w -r -e class com.daydose.app.RebootSetup $RUNNER 2>&1)
@@ -203,4 +221,5 @@ else
   fail "Release build" "No release APK was built"
 fi
 
+flush_notes
 exit $status

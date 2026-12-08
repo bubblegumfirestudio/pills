@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -283,7 +284,7 @@ private fun Intro(added: Int, onBack: () -> Unit, onCamera: () -> Unit, onGaller
         }
 
         BigButton("Scan prescription label", onCamera, leading = { Icon(Icons.Rounded.CameraAlt, contentDescription = null) })
-        OutlinedButton(onClick = onGallery, shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth().height(56.dp)) {
+        OutlinedButton(onClick = onGallery, shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
             Icon(Icons.Rounded.PhotoLibrary, contentDescription = null, tint = Day.colors.accent)
             Text("  Use a photo I already took", color = Day.colors.ink, style = MaterialTheme.typography.titleSmall)
         }
@@ -346,7 +347,7 @@ private fun Unreadable(photo: String, onBack: () -> Unit, onRetake: () -> Unit, 
             }
         }
         BigButton("Retake photo", onRetake, leading = { Icon(Icons.Rounded.CameraAlt, contentDescription = null) })
-        OutlinedButton(onClick = onTypeIn, shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth().height(56.dp)) {
+        OutlinedButton(onClick = onTypeIn, shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
             Icon(Icons.Rounded.Edit, contentDescription = null, tint = Day.colors.accent)
             Text("  Type it in instead", color = Day.colors.ink, style = MaterialTheme.typography.titleSmall)
         }
@@ -623,7 +624,7 @@ internal fun Review(
                 }
 
                 if (unclearOrPrn && !remind) {
-                    OutlinedButton(onClick = { remind = true }, shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth().height(52.dp)) {
+                    OutlinedButton(onClick = { remind = true }, shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
                         Text("Pick reminder times myself", color = Day.colors.ink, style = MaterialTheme.typography.titleSmall)
                     }
                 }
@@ -868,7 +869,7 @@ private fun Saved(
         ReferenceOffer(med, productChanged, onFindReference)
         Spacer(Modifier.height(4.dp))
         BigButton("Scan next bottle", onNext, leading = { Icon(Icons.Rounded.CameraAlt, contentDescription = null) })
-        OutlinedButton(onClick = onDone, shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth().height(56.dp)) {
+        OutlinedButton(onClick = onDone, shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
             Text("I'm done", color = Day.colors.ink, style = MaterialTheme.typography.titleSmall)
         }
     }
@@ -898,7 +899,7 @@ private fun ReferenceOffer(med: Medication, productChanged: Boolean, onFind: () 
             },
             style = MaterialTheme.typography.bodyMedium, color = if (productChanged) Day.colors.warnInk else Day.colors.muted,
         )
-        OutlinedButton(onClick = onFind, shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth().height(52.dp)) {
+        OutlinedButton(onClick = onFind, shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
             Text(if (productChanged) "Update photo for new refill" else "Find reference photo", color = Day.colors.ink, style = MaterialTheme.typography.titleSmall)
         }
     }

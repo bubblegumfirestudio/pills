@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -126,7 +127,7 @@ fun PhotoSlot(label: String, photo: String, onChange: (String) -> Unit, onView: 
                                 error = "No camera app was found. Choose a photo from your gallery instead."
                             }
                         },
-                        shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth().height(56.dp),
+                        shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
                     ) {
                         Icon(Icons.Rounded.CameraAlt, contentDescription = null, tint = Day.colors.accent)
                         Text("  Take a photo", color = Day.colors.ink, style = MaterialTheme.typography.titleSmall)
@@ -136,7 +137,7 @@ fun PhotoSlot(label: String, photo: String, onChange: (String) -> Unit, onView: 
                             choosing = false
                             gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                         },
-                        shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth().height(56.dp),
+                        shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
                     ) {
                         Icon(Icons.Rounded.PhotoLibrary, contentDescription = null, tint = Day.colors.accent)
                         Text("  Choose from gallery", color = Day.colors.ink, style = MaterialTheme.typography.titleSmall)

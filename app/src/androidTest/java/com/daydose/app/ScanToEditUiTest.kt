@@ -136,7 +136,10 @@ class ScanToEditUiTest {
 
         // Edit Directions and Dose after saving.
         editing = true
-        rule.waitForIdle()
+        // The edit screen loads the saved medication from the database first.
+        rule.waitUntil(15_000) {
+            rule.onAllNodes(hasSetTextAction() and hasText("2.5 films")).fetchSemanticsNodes().isNotEmpty()
+        }
         rule.onNode(hasSetTextAction() and hasText("2.5 films")).performScrollTo().performTextReplacement("3 films")
         rule.onNode(hasSetTextAction() and hasText("Place 2.5 films under the tongue daily")).performScrollTo()
             .performTextReplacement("Place 3 films under the tongue daily")

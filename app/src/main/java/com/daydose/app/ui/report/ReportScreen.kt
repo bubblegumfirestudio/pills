@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -208,7 +209,7 @@ fun ReportScreen(onBack: () -> Unit) {
                             ReportFiles.share(context, f, ReportFiles.CSV, "Daydose: all my records")
                         }
                     },
-                    modifier = Modifier.fillMaxWidth().height(56.dp),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
                     shape = RoundedCornerShape(28.dp),
                 ) {
                     Icon(Icons.Rounded.TableChart, contentDescription = null, tint = Day.colors.ink)
@@ -236,7 +237,7 @@ fun ReportScreen(onBack: () -> Unit) {
                     }
                 },
                 enabled = !busy && file != null,
-                modifier = Modifier.fillMaxWidth().height(52.dp),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
                 shape = RoundedCornerShape(26.dp),
                 border = BorderStroke(1.dp, Day.colors.line),
             ) {
