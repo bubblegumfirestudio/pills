@@ -86,6 +86,16 @@ adb logcat -c -b all 2>/dev/null
 # 1. Acceptance tests (everything except the reboot setup).
 out=$(adb shell am instrument -w -r -e notClass $SPECIAL $RUNNER 2>&1)
 echo "$out" >>"$LOG"
+# Google Play services on the emulator image sometimes restarts itself, and Android then kills
+# every app using one of its providers, the test run included. That is the emulator, not the app,
+# so the whole run is repeated once in that case and the reason is reported.
+if echo "$out" | grep -q "Process crashed" && adb logcat -d 2>/dev/null | grep -q "depends on provider com.google.android.gms"; then
+  note "Emulator tests" "Google Play services restarted on the emulator and took the test run with it, so the run was repeated once"
+  sleep 20
+  adb logcat -c -b all 2>/dev/null
+  out=$(adb shell am instrument -w -r -e notClass $SPECIAL $RUNNER 2>&1)
+  echo "$out" >>"$LOG"
+fi
 failed=$(echo "$out" | tr -d '\r' | awk '/INSTRUMENTATION_STATUS: test=/{t=substr($0, index($0,"=")+1)} /INSTRUMENTATION_STATUS_CODE: -2/{print t}' | tr '\n' ' ')
 passed=$(echo "$out" | grep -c "INSTRUMENTATION_STATUS_CODE: 0")
 # Label scan results from LabelScanTest, so the text the on-device reader found can be checked.
