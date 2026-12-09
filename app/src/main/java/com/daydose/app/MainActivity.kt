@@ -18,7 +18,6 @@ import com.daydose.app.ui.care.CareScreen
 import com.daydose.app.ui.care.EditAppointmentScreen
 import com.daydose.app.ui.care.EditContactScreen
 import com.daydose.app.ui.splash.StudioSplash
-import com.daydose.app.ui.welcome.WelcomeScreen
 import com.daydose.app.util.DeepLink
 import java.time.LocalDate
 import androidx.activity.ComponentActivity
@@ -178,7 +177,7 @@ private fun AppRoot(onboardingDone: Boolean, easyMode: Boolean) {
         Box(Modifier.weight(1f).statusBarsPadding()) {
             NavHost(nav, startDestination = "today") {
                 composable("welcome") { com.daydose.app.ui.onboarding.OnboardingScreen(onFinish = { nav.popBackStack() }) }
-                composable("tour") { WelcomeScreen(onFinish = { nav.popBackStack() }) }
+                composable("tour") { com.daydose.app.ui.onboarding.OnboardingScreen(onFinish = { nav.popBackStack() }) }
                 composable("today") {
                     TodayScreen(
                         onAddMed = { nav.navigate("scan") },
@@ -189,8 +188,7 @@ private fun AppRoot(onboardingDone: Boolean, easyMode: Boolean) {
                         onOpenTour = { nav.navigate("tour") },
                     )
                 }
-                composable("settings") { SettingsScreen(onBack = { nav.popBackStack() }, onOpenTour = { nav.navigate("tour") }, onOpenSetup = { nav.navigate("setup") }) }
-                composable("setup") { com.daydose.app.ui.onboarding.OnboardingScreen(onFinish = { nav.popBackStack() }) }
+                composable("settings") { SettingsScreen(onBack = { nav.popBackStack() }, onOpenTour = { nav.navigate("tour") }) }
                 composable("meds") {
                     MedsScreen(onEdit = { nav.navigate("edit/$it") }, onScan = { nav.navigate("scan") }, onOpenCare = { nav.navigate("care") })
                 }
