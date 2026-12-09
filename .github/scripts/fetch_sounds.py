@@ -15,12 +15,16 @@ API = "https://commons.wikimedia.org/w/api.php"
 # name -> (search phrases, clip seconds, words a good title should contain)
 WANTED = {
     "rooster": (["rooster crowing", "rooster crow", "cock crowing", "gallus crowing"], 6, ["rooster", "cock", "crow", "gallus", "chicken"]),
-    "ocean": (["ocean waves", "sea waves beach", "waves crashing"], 7, ["wave", "ocean", "sea", "surf", "beach"]),
-    "birds": (["birdsong morning", "bird song", "songbird"], 6, ["bird", "song", "chirp", "warbler", "robin", "blackbird"]),
+    "ocean": (["ocean waves crashing", "sea waves beach", "surf waves shore"], 7, ["waves", "surf", "beach", "shore", "breakers"]),
+    "birds": (["birdsong morning", "dawn chorus birds", "songbird"], 6, ["bird", "chirp", "warbler", "robin", "blackbird", "dawn chorus"]),
     "rain": (["rain sound", "rainfall", "light rain"], 7, ["rain"]),
     "alarm_clock": (["alarm clock ringing", "mechanical alarm clock", "bell alarm clock"], 5, ["alarm", "clock", "bell"]),
 }
 OK_LICENSES = ("cc0", "public domain", "pd")
+# Titles with these words are music, speech or noisy recordings, not the sound itself.
+EXCLUDE = ("song", "music", "march", "anthem", "life on", "polka", "waltz", "hymn", "piano", "band", "orchestra",
+           "spoken", "speech", "reading", "poem", "car", "traffic", "road", "voice", "remix")
+EXCLUDE_OK = {"birds": ("song",)}
 
 
 def get(params):
@@ -80,6 +84,8 @@ def main():
                 seen.add(title)
                 low_title, low_lic = title.lower(), lic.lower()
                 if not any(w in low_title for w in words):
+                    continue
+                if any(x in low_title for x in EXCLUDE if x not in EXCLUDE_OK.get(name, ())):
                     continue
                 if not (low_lic.startswith(OK_LICENSES) or "public domain" in low_lic or "cc0" in low_lic):
                     continue
