@@ -69,7 +69,8 @@ class ScreenTourTest {
         rule.waitForIdle()
         Thread.sleep(400)
         rule.waitForIdle()
-        val bmp = rule.onRoot().captureToImage().asAndroidBitmap()
+        // A dialog (like the blood pressure intro) is a second root; capture the top one.
+        val bmp = rule.onAllNodes(androidx.compose.ui.test.isRoot()).onLast().captureToImage().asAndroidBitmap()
         val dir = File(context.filesDir, "qa-shots").apply { mkdirs() }
         File(dir, "${mode.name.lowercase()}_$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
