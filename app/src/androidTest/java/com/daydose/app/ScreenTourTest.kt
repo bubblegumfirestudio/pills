@@ -156,11 +156,18 @@ class ScreenTourTest {
                 rule.waitForIdle()
                 context.container.settings.update { it.copy(tipsSeen = it.tipsSeen - Walkthroughs.ALL) }
                 screen = s
-                Thread.sleep(1500)
+                // The walkthrough waits a moment for the screen to settle; move the test clock past that.
+                rule.mainClock.advanceTimeBy(1500)
+                rule.waitForIdle()
+                val shown = rule.onAllNodesWithText("Skip").fetchSemanticsNodes().isNotEmpty() ||
+                    rule.onAllNodesWithText("Got it").fetchSemanticsNodes().isNotEmpty()
+                InstrumentationRegistry.getInstrumentation().sendStatus(
+                    0, Bundle().apply { putString("ocr_walk_$s", if (shown) "First-visit walkthrough showed on $s" else "No walkthrough showed on $s") },
+                )
                 shot("walk_${s}_1")
                 rule.onAllNodesWithText("Next").fetchSemanticsNodes().takeIf { it.isNotEmpty() }?.let {
                     rule.onAllNodesWithText("Next")[0].performClick()
-                    Thread.sleep(500)
+                    rule.mainClock.advanceTimeBy(600)
                     shot("walk_${s}_2")
                 }
                 context.container.settings.update { it.copy(tipsSeen = it.tipsSeen + Walkthroughs.ALL) }
