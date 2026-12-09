@@ -18,10 +18,12 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import com.daydose.app.R
@@ -105,7 +107,7 @@ object Day {
         @Composable get() = LocalEasyMode.current
 }
 
-private val AppTypography = Typography(
+private val BaseTypography = Typography(
     displaySmall = TextStyle(fontFamily = Manrope, fontWeight = FontWeight.ExtraBold, fontSize = 40.sp, letterSpacing = (-1).sp),
     headlineMedium = TextStyle(fontFamily = Manrope, fontWeight = FontWeight.ExtraBold, fontSize = 28.sp, letterSpacing = (-0.5).sp),
     headlineSmall = TextStyle(fontFamily = Manrope, fontWeight = FontWeight.ExtraBold, fontSize = 22.sp),
@@ -119,6 +121,21 @@ private val AppTypography = Typography(
     labelMedium = TextStyle(fontFamily = Inter, fontWeight = FontWeight.SemiBold, fontSize = 13.sp),
     labelSmall = TextStyle(fontFamily = Inter, fontWeight = FontWeight.SemiBold, fontSize = 12.sp),
 )
+
+private fun TextStyle.bigger(f: Float) =
+    copy(fontSize = if (fontSize.isSpecified) fontSize * f else fontSize, lineHeight = if (lineHeight.isSpecified) lineHeight * f else lineHeight)
+
+private fun Typography.map(f: (TextStyle) -> TextStyle) = Typography(
+    displayLarge = f(displayLarge), displayMedium = f(displayMedium), displaySmall = f(displaySmall),
+    headlineLarge = f(headlineLarge), headlineMedium = f(headlineMedium), headlineSmall = f(headlineSmall),
+    titleLarge = f(titleLarge), titleMedium = f(titleMedium), titleSmall = f(titleSmall),
+    bodyLarge = f(bodyLarge), bodyMedium = f(bodyMedium), bodySmall = f(bodySmall),
+    labelLarge = f(labelLarge), labelMedium = f(labelMedium), labelSmall = f(labelSmall),
+)
+
+// Long medicine names that don't fit on one line break with a hyphen instead of mid-word.
+private val AppTypography = BaseTypography.map { it.copy(hyphens = Hyphens.Auto) }
+private val EasyTypography = AppTypography.map { it.bigger(1.2f) }
 
 private val AppShapes = Shapes(
     small = RoundedCornerShape(12.dp),
@@ -159,11 +176,11 @@ fun DaydoseTheme(darkTheme: Boolean = isSystemInDarkTheme(), easyMode: Boolean =
             WindowCompat.getInsetsController(window, view).isAppearanceLightNavigationBars = !darkTheme
         }
     }
-    val density = LocalDensity.current
-    // Easy mode makes every piece of text about 20% bigger, on top of the phone's own font size.
-    val scaled = if (easyMode) Density(density.density, (density.fontScale * 1.2f).coerceAtMost(2.2f).coerceAtLeast(density.fontScale)) else density
-    CompositionLocalProvider(LocalDayColors provides day, LocalEasyMode provides easyMode, LocalDensity provides scaled) {
-        MaterialTheme(colorScheme = scheme, typography = AppTypography, shapes = AppShapes, content = content)
+    // Easy mode makes the app's text styles 20% bigger. The phone's own font size still applies
+    // on top through Android's font scaling, which grows large text less than small text, so big
+    // phone font sizes no longer push words out of their boxes.
+    CompositionLocalProvider(LocalDayColors provides day, LocalEasyMode provides easyMode) {
+        MaterialTheme(colorScheme = scheme, typography = if (easyMode) EasyTypography else AppTypography, shapes = AppShapes, content = content)
     }
 }
 

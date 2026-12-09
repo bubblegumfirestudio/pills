@@ -466,7 +466,7 @@ private fun ToggleRow(title: String, subtitle: String, checked: Boolean, onChang
 private fun Pill(label: String, selected: Boolean, onClick: () -> Unit) {
     Box(
         Modifier
-            .height(40.dp)
+            .heightIn(min = 40.dp)
             .clip(RoundedCornerShape(20.dp))
             .background(if (selected) Day.colors.accentSoft else Day.colors.card)
             .border(if (selected) 2.dp else 1.5.dp, if (selected) Day.colors.accent else Day.colors.line, RoundedCornerShape(20.dp))

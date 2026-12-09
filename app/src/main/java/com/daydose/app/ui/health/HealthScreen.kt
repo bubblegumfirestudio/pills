@@ -63,7 +63,10 @@ import com.daydose.app.data.BpCategory
 import com.daydose.app.data.BpReading
 import com.daydose.app.ui.components.BigButton
 import com.daydose.app.ui.components.DayCard
-import com.daydose.app.ui.components.TipCard
+import com.daydose.app.ui.components.WalkStep
+import com.daydose.app.ui.components.Walkthrough
+import com.daydose.app.ui.components.Walkthroughs
+import com.daydose.app.ui.components.walkTarget
 import com.daydose.app.util.DeepLink
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.OutlinedButton
@@ -124,25 +127,18 @@ fun HealthScreen(onOpenReport: () -> Unit = {}) {
                 Text("Log readings and spot trends to share with your doctor.", style = MaterialTheme.typography.bodyMedium, color = Day.colors.muted)
             }
         }
-        item {
-            TipCard(
-                "health",
-                "How to log your blood pressure",
-                "Take your reading with your cuff, then tap Add reading and type the two numbers. Tap Rest timer first if you'd like a 5-minute countdown to sit quietly before measuring.",
-            )
-        }
         val latest = readings.firstOrNull()
-        item { LatestCard(latest) }
+        item { Box(Modifier.walkTarget("health_latest")) { LatestCard(latest) } }
         if (readings.size >= 2) {
             item { TrendCard(readings, range) { range = it } }
         }
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                BigButton("Add reading", { editing = BpReading(systolic = 0, diastolic = 0) }, leading = { Icon(Icons.Rounded.Add, contentDescription = null) })
+                BigButton("Add reading", { editing = BpReading(systolic = 0, diastolic = 0) }, modifier = Modifier.walkTarget("health_add"), leading = { Icon(Icons.Rounded.Add, contentDescription = null) })
                 OutlinedButton(
                     onClick = { timer = true },
                     shape = RoundedCornerShape(28.dp),
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).walkTarget("health_timer"),
                 ) {
                     Icon(Icons.Rounded.Timer, contentDescription = null, tint = Day.colors.accent)
                     Text("  5-minute rest timer", color = Day.colors.ink, style = MaterialTheme.typography.titleSmall)
@@ -150,14 +146,14 @@ fun HealthScreen(onOpenReport: () -> Unit = {}) {
                 OutlinedButton(
                     onClick = onOpenReport,
                     shape = RoundedCornerShape(28.dp),
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).walkTarget("health_report"),
                 ) {
                     Icon(Icons.Rounded.IosShare, contentDescription = null, tint = Day.colors.accent)
                     Text("  Share report with your doctor", color = Day.colors.ink, style = MaterialTheme.typography.titleSmall)
                 }
             }
         }
-        item { BpReminderCard() }
+        item { Box(Modifier.walkTarget("health_reminders")) { BpReminderCard() } }
         if (readings.isNotEmpty()) {
             item {
                 Column(Modifier.padding(top = 8.dp)) {
@@ -168,6 +164,36 @@ fun HealthScreen(onOpenReport: () -> Unit = {}) {
             items(readings, key = { it.id }) { r -> ReadingRow(r) { editing = r } }
         }
     }
+
+    Walkthrough(
+        Walkthroughs.HEALTH,
+        steps = listOf(
+            WalkStep(
+                "health_add", "Add a reading",
+                "After you measure with your cuff, tap here and type the top and bottom numbers. You can add your pulse too.",
+            ),
+            WalkStep(
+                "health_timer", "Rest first",
+                "For a truer number, sit quietly for 5 minutes before you measure. This timer counts down for you.",
+                needsTarget = true,
+            ),
+            WalkStep(
+                "health_latest", "Your latest reading",
+                "Your newest reading shows here. The color tells you its range, from normal to high. Once you have a few, a chart shows how they change.",
+                needsTarget = true,
+            ),
+            WalkStep(
+                "health_report", "Share with your doctor",
+                "Make a PDF of your readings and doses to show or send to your doctor.",
+                needsTarget = true,
+            ),
+            WalkStep(
+                "health_reminders", "Daily reminders",
+                "Turn this on and Daydose reminds you to check your blood pressure at the times you pick.",
+                needsTarget = true,
+            ),
+        ),
+    )
 
     editing?.let { current ->
         val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)

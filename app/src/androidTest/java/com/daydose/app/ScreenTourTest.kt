@@ -35,6 +35,10 @@ import com.daydose.app.ui.meds.MedsScreen
 import com.daydose.app.ui.scan.Review
 import com.daydose.app.ui.settings.SettingsScreen
 import com.daydose.app.ui.theme.Day
+import com.daydose.app.ui.components.LocalWalkthrough
+import com.daydose.app.ui.components.WalkthroughController
+import com.daydose.app.ui.components.WalkthroughHost
+import com.daydose.app.ui.components.Walkthroughs
 import com.daydose.app.ui.theme.DaydoseTheme
 import com.daydose.app.ui.today.TodayScreen
 import com.daydose.app.ui.welcome.WelcomeScreen
@@ -72,7 +76,7 @@ class ScreenTourTest {
 
     private fun seed() = runBlocking {
         val c = context.container
-        c.settings.update { it.copy(onboardingDone = true, reminderCheckSeen = true) }
+        c.settings.update { it.copy(onboardingDone = true, reminderCheckSeen = true, tipsSeen = it.tipsSeen + Walkthroughs.ALL) }
         val existing = c.db.medicationDao().getAllMeds().map { it.name }.toSet()
         val today = LocalDate.now().toEpochDay()
         listOf(
@@ -95,12 +99,14 @@ class ScreenTourTest {
         val draft = LabelParser.parse(
             listOf("SAMPLE PHARMACY", "RX# 7654321", "BUPRENORPHINE/NALOX 8-2MG SL FILM", "PLACE 2.5 FILMS UNDER THE TONGUE DAILY", "EXP 12/31/2027", "QTY 75"),
         )
+        val walkthrough = WalkthroughController()
         rule.setContent {
             val m = mode
             val base = LocalDensity.current
             val density = m.fontScale?.let { Density(base.density, it) } ?: base
             CompositionLocalProvider(LocalDensity provides density) {
                 DaydoseTheme(darkTheme = false, easyMode = m.easy) {
+                  CompositionLocalProvider(LocalWalkthrough provides walkthrough) {
                     Box(Modifier.fillMaxSize().background(Day.colors.background)) {
                         key(screen, m) {
                             when (screen) {
@@ -115,7 +121,9 @@ class ScreenTourTest {
                                 "settings" -> SettingsScreen(onBack = {}, onOpenTour = {})
                             }
                         }
+                        WalkthroughHost(walkthrough)
                     }
+                  }
                 }
             }
         }
@@ -140,8 +148,32 @@ class ScreenTourTest {
                     shot("welcome_$page")
                 }
             }
+            // First-visit walkthroughs, each shown as it first appears and after tapping Next once.
+            mode = Mode.STANDARD
+            context.container.settings.update { it.copy(easyMode = false) }
+            listOf("today", "meds", "health").forEach { s ->
+                screen = "settings"
+                rule.waitForIdle()
+                context.container.settings.update { it.copy(tipsSeen = it.tipsSeen - Walkthroughs.ALL) }
+                screen = s
+                // The walkthrough waits a moment for the screen to settle; move the test clock past that.
+                rule.mainClock.advanceTimeBy(1500)
+                rule.waitForIdle()
+                val shown = rule.onAllNodesWithText("Skip").fetchSemanticsNodes().isNotEmpty() ||
+                    rule.onAllNodesWithText("Got it").fetchSemanticsNodes().isNotEmpty()
+                InstrumentationRegistry.getInstrumentation().sendStatus(
+                    0, Bundle().apply { putString("ocr_walk_$s", if (shown) "First-visit walkthrough showed on $s" else "No walkthrough showed on $s") },
+                )
+                shot("walk_${s}_1")
+                rule.onAllNodesWithText("Next").fetchSemanticsNodes().takeIf { it.isNotEmpty() }?.let {
+                    rule.onAllNodesWithText("Next")[0].performClick()
+                    rule.mainClock.advanceTimeBy(600)
+                    shot("walk_${s}_2")
+                }
+                context.container.settings.update { it.copy(tipsSeen = it.tipsSeen + Walkthroughs.ALL) }
+            }
         } finally {
-            context.container.settings.update { it.copy(easyMode = keepEasy) }
+            context.container.settings.update { it.copy(easyMode = keepEasy, tipsSeen = it.tipsSeen + Walkthroughs.ALL) }
         }
         val count = File(context.filesDir, "qa-shots").listFiles()?.size ?: 0
         InstrumentationRegistry.getInstrumentation().sendStatus(0, Bundle().apply { putString("ocr_screens", "$count screenshots taken") })

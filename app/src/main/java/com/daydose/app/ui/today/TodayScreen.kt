@@ -65,6 +65,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -79,6 +80,10 @@ import com.daydose.app.data.DoseState
 import com.daydose.app.data.Medication
 import com.daydose.app.reminders.Notifications
 import com.daydose.app.ui.components.Banner
+import com.daydose.app.ui.components.WalkStep
+import com.daydose.app.ui.components.Walkthrough
+import com.daydose.app.ui.components.Walkthroughs
+import com.daydose.app.ui.components.walkTarget
 import com.daydose.app.ui.components.BigButton
 import com.daydose.app.ui.components.PillIcon
 import com.daydose.app.ui.components.MedImage
@@ -132,7 +137,7 @@ fun TodayScreen(
             if (!state.loading && !state.hasMeds) {
                 item { EmptyState(onAddMed) }
             } else {
-                item { HeroCard(state, isToday = state.date == today) }
+                item { Box(Modifier.walkTarget("today_hero")) { HeroCard(state, isToday = state.date == today) } }
                 if (!easy) {
                     item { WeekStrip(state, onSelect = vm::select, onShift = vm::shiftWeek) }
                 } else if (state.date != today) {
@@ -192,7 +197,7 @@ fun TodayScreen(
                 shape = RoundedCornerShape(20.dp),
                 color = Day.colors.accent,
                 shadowElevation = 8.dp,
-                modifier = Modifier.align(Alignment.BottomEnd).padding(22.dp).size(60.dp),
+                modifier = Modifier.align(Alignment.BottomEnd).padding(22.dp).size(60.dp).walkTarget("today_add"),
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(Icons.Rounded.Add, contentDescription = "Add a medication or appointment", tint = Color.White, modifier = Modifier.size(28.dp))
@@ -200,6 +205,30 @@ fun TodayScreen(
             }
         }
     }
+
+    val onboarded by context.container.settings.state.collectAsStateWithLifecycle()
+    Walkthrough(
+        Walkthroughs.TODAY,
+        enabled = onboarded.onboardingDone && !state.loading,
+        steps = listOf(
+            WalkStep(
+                if (state.hasMeds) "today_hero" else null,
+                "This is your day",
+                "Your Today screen shows each medicine at its time. When a reminder rings, tap Taken after you take it, and Daydose keeps the record for you.",
+            ),
+            WalkStep(
+                "today_add",
+                if (state.hasMeds) "Add more" else "Add your first medicine",
+                if (state.hasMeds) "Tap + to add another medicine or a doctor's appointment."
+                else "Tap here and take a photo of the label on your pill bottle. Daydose fills in the details, and you check them. You can also type it in.",
+            ),
+            WalkStep("tab_meds", "Your medicine list", "All your medicines are here. Tap one to change its times, add a photo of the pill, or pause it.", needsTarget = true),
+            WalkStep("tab_health", "Blood pressure", "Log your readings here, see how they change, and share a report with your doctor.", needsTarget = true),
+            WalkStep("tab_history", "History", "See which doses you took or missed, day by day.", needsTarget = true),
+            WalkStep("today_settings", "Settings", "Turn on Easy mode for bigger text, pick your alarm sound, and back up your records.", needsTarget = true),
+            WalkStep("today_help", "Help is always here", "Tap the question mark any time to see this tour again.", needsTarget = true),
+        ),
+    )
 
     if (addMenu) {
         AddMenuSheet(
@@ -234,11 +263,11 @@ private fun Header(date: LocalDate, onOpenSettings: () -> Unit, onOpenTour: () -
             style = MaterialTheme.typography.headlineMedium, color = Day.colors.ink,
         )
     }
-    IconButton(onClick = onOpenTour, modifier = Modifier.clip(CircleShape).background(Day.colors.accentSoft)) {
+    IconButton(onClick = onOpenTour, modifier = Modifier.walkTarget("today_help").clip(CircleShape).background(Day.colors.accentSoft)) {
         Icon(Icons.Rounded.HelpOutline, contentDescription = "Help: how Daydose works", tint = Day.colors.accent)
     }
     Spacer(Modifier.width(8.dp))
-    IconButton(onClick = onOpenSettings, modifier = Modifier.clip(CircleShape).background(Day.colors.accentSoft)) {
+    IconButton(onClick = onOpenSettings, modifier = Modifier.walkTarget("today_settings").clip(CircleShape).background(Day.colors.accentSoft)) {
         Icon(Icons.Rounded.Settings, contentDescription = "Settings", tint = Day.colors.accent)
     }
     }
@@ -312,7 +341,9 @@ private fun HeroCard(state: TodayState, isToday: Boolean) {
     ) {
         val progress = if (state.total == 0) 0f else state.taken.toFloat() / state.total
         ProgressRing(progress, colors.heroTrack, colors.accentBright, Modifier.size(76.dp)) {
-            Text("${state.taken}/${state.total}", color = Color.White, fontFamily = Manrope, fontWeight = FontWeight.ExtraBold, fontSize = 19.sp)
+            // Sized to the ring, not the phone's font size, so it always fits inside the circle.
+            val ringText = with(LocalDensity.current) { 19.dp.toSp() }
+            Text("${state.taken}/${state.total}", color = Color.White, fontFamily = Manrope, fontWeight = FontWeight.ExtraBold, fontSize = ringText, maxLines = 1, softWrap = false)
         }
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             val next = state.next
@@ -461,7 +492,7 @@ private fun DoseCard(item: DoseItem, onTap: (DoseItem) -> Unit, onTake: (DoseIte
                 onClick = { onTake(item) },
                 shape = RoundedCornerShape(20.dp),
                 contentPadding = PaddingValues(horizontal = 18.dp),
-                modifier = Modifier.height(if (Day.easy) 52.dp else 40.dp),
+                modifier = Modifier.heightIn(min = if (Day.easy) 52.dp else 40.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = if (item.state == DoseState.OVERDUE) colors.danger else colors.accent,
                     contentColor = Color.White,
@@ -515,7 +546,7 @@ private fun EmptyState(onAddMed: () -> Unit) {
             style = MaterialTheme.typography.bodyMedium, color = Day.colors.muted,
         )
         Spacer(Modifier.height(4.dp))
-        BigButton("Scan a prescription label", onAddMed)
+        BigButton("Scan a prescription label", onAddMed, modifier = Modifier.walkTarget("today_add"))
     }
 }
 

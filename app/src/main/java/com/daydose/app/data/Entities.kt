@@ -150,4 +150,6 @@ data class Appointment(
     val note: String = "",
     val remindDayBefore: Boolean = true,
     val remindHourBefore: Boolean = true,
+    /** A reminder at a moment the person picked themselves (epoch millis), or 0 for none. */
+    val customRemindAt: Long = 0,
 )

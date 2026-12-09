@@ -15,7 +15,7 @@ android {
         targetSdk = 36
         // CI passes the run number so every upload to Play gets a higher versionCode.
         versionCode = (System.getenv("VERSION_CODE") ?: "1").toInt()
-        versionName = "0.1." + (System.getenv("VERSION_CODE") ?: "0")
+        versionName = "0.2." + (System.getenv("VERSION_CODE") ?: "0")
 
         // AdMob IDs come from CI secrets. Without them, Google's official test IDs are used,
         // which show "Test Ad" banners and earn nothing.
@@ -23,9 +23,12 @@ android {
             ?: "ca-app-pub-3940256099942544~3347511713"
         val admobBannerId = System.getenv("ADMOB_BANNER_ID")?.takeIf { it.isNotBlank() }
             ?: "ca-app-pub-3940256099942544/9214589741"
+        val admobInterstitialId = System.getenv("ADMOB_INTERSTITIAL_ID")?.takeIf { it.isNotBlank() }
+            ?: "ca-app-pub-3940256099942544/1033173712"
         manifestPlaceholders["admobAppId"] = admobAppId
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "ADMOB_BANNER_ID", "\"$admobBannerId\"")
+        buildConfigField("String", "ADMOB_INTERSTITIAL_ID", "\"$admobInterstitialId\"")
     }
 
     signingConfigs {

@@ -643,7 +643,7 @@ internal fun Review(
                                 val bit = Schedule.dayBit(d)
                                 val on = daysMask and bit != 0
                                 Box(
-                                    Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(12.dp))
+                                    Modifier.weight(1f).heightIn(min = 44.dp).clip(RoundedCornerShape(12.dp))
                                         .background(if (on) Day.colors.accent else Day.colors.card)
                                         .border(if (needsDay && !on) 1.5.dp else 0.dp, if (needsDay && !on) Day.colors.warnInk.copy(alpha = 0.4f) else Color.Transparent, RoundedCornerShape(12.dp))
                                         .clickable { daysMask = daysMask xor bit },
@@ -685,7 +685,7 @@ internal fun Review(
                         }
                         if (times.size < 8) {
                             Box(
-                                Modifier.height(60.dp).clip(RoundedCornerShape(14.dp)).border(1.5.dp, Day.colors.line, RoundedCornerShape(14.dp))
+                                Modifier.heightIn(min = 60.dp).clip(RoundedCornerShape(14.dp)).border(1.5.dp, Day.colors.line, RoundedCornerShape(14.dp))
                                     .clickable { editingTime = -1 }.padding(horizontal = 16.dp),
                                 contentAlignment = Alignment.Center,
                             ) {

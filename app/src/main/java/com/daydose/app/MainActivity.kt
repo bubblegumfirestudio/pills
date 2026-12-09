@@ -1,6 +1,15 @@
 package com.daydose.app
 
+import android.app.Activity
 import android.content.Intent
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import com.daydose.app.ui.components.LocalWalkthrough
+import com.daydose.app.ui.components.WalkthroughController
+import com.daydose.app.ui.components.WalkthroughHost
+import com.daydose.app.ui.components.walkTarget
 import android.os.Bundle
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -23,6 +32,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -80,13 +90,28 @@ class MainActivity : ComponentActivity() {
             intent?.hasCategory(Intent.CATEGORY_LAUNCHER) == true && DeepLink.pending.value == null
         setContent {
             val settings by container.settings.state.collectAsState()
+            val walkthrough = remember { WalkthroughController() }
             DaydoseTheme(easyMode = settings.easyMode) {
-                Box(Modifier.fillMaxSize()) {
-                    AppRoot(settings.onboardingDone, settings.easyMode)
-                    StudioSplash(show = fromLauncher)
+                CompositionLocalProvider(LocalWalkthrough provides walkthrough) {
+                    Box(Modifier.fillMaxSize()) {
+                        AppRoot(settings.onboardingDone, settings.easyMode)
+                        WalkthroughHost(walkthrough)
+                        StudioSplash(show = fromLauncher)
+                    }
                 }
             }
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        container.fullScreenAds.onAppForeground()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // Back from sharing a report: this is where its full-screen ad may show.
+        container.fullScreenAds.onAppResumed(this)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -107,6 +132,9 @@ private val Tabs = listOf(
 // Health holds blood pressure entry, so it stays ad-free like Today, the alarm and the report.
 private val AdRoutes = setOf("meds", "history", "care")
 
+// Arriving on one of these in normal use is a natural break, where an alarm-earned full-screen ad may show.
+private val BreakRoutes = AdRoutes
+
 @Composable
 private fun AppRoot(onboardingDone: Boolean, easyMode: Boolean) {
     val nav = rememberNavController()
@@ -118,6 +146,17 @@ private fun AppRoot(onboardingDone: Boolean, easyMode: Boolean) {
     LaunchedEffect(Unit) {
         // First launch: show the tour on top of Today, so finishing it lands on Today.
         if (!onboardingDone) nav.navigate("welcome")
+    }
+
+    val activity = LocalContext.current as? Activity
+    val walkthrough = LocalWalkthrough.current
+    var lastRoute by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(route) {
+        val from = lastRoute
+        lastRoute = route
+        if (activity != null && from != null && from != route && route in BreakRoutes && walkthrough?.isShowing != true) {
+            activity.container.fullScreenAds.onNaturalBreak(activity)
+        }
     }
 
     val link by DeepLink.pending.collectAsState()
@@ -224,13 +263,14 @@ private fun AppRoot(onboardingDone: Boolean, easyMode: Boolean) {
 private fun BottomTabs(tabs: List<Tab>, current: String?, onSelect: (Tab) -> Unit) {
     Column(Modifier.fillMaxWidth().background(Day.colors.card).navigationBarsPadding()) {
         HorizontalDivider(color = Day.colors.line)
-        Row(Modifier.fillMaxWidth().height(if (Day.easy) 84.dp else 72.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().heightIn(min = if (Day.easy) 84.dp else 72.dp).padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             tabs.forEach { tab ->
                 val selected = tab.route == current
                 val color = if (selected) Day.colors.ink else Day.colors.muted
                 Column(
                     Modifier
                         .weight(1f)
+                        .walkTarget("tab_${tab.route}")
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null,
@@ -249,7 +289,10 @@ private fun BottomTabs(tabs: List<Tab>, current: String?, onSelect: (Tab) -> Uni
                     ) {
                         Icon(tab.icon, contentDescription = null, tint = color, modifier = Modifier.size(if (Day.easy) 26.dp else 22.dp))
                     }
-                    Text(tab.label, style = if (Day.easy) MaterialTheme.typography.labelLarge else MaterialTheme.typography.labelSmall, color = color)
+                    Text(
+                        tab.label, style = if (Day.easy) MaterialTheme.typography.labelLarge else MaterialTheme.typography.labelSmall, color = color,
+                        maxLines = 1, softWrap = false,
+                    )
                 }
             }
         }

@@ -77,7 +77,7 @@ fun CareScreen(
                 TipCard(
                     "care",
                     "Keep your care team handy",
-                    "Save your doctors and pharmacy here so you can call them with one tap. Add appointments and they'll show up on your Today screen, with a reminder the day before and an hour before.",
+                    "Save your doctors and pharmacy here so you can call them with one tap. Add appointments and they'll show up on your Today screen, with a reminder the day before, an hour before, or at a time you choose.",
                 )
             }
             item { SectionHeader("Upcoming appointments", "Add") { onEditAppointment(0) } }
