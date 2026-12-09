@@ -127,7 +127,7 @@ class AlarmActivity : ComponentActivity() {
 }
 
 @Composable
-private fun AlarmContent(at: Long, test: Boolean, onTake: () -> Unit, onSnooze: () -> Unit, onSkip: () -> Unit, onNothingPending: () -> Unit) {
+internal fun AlarmContent(at: Long, test: Boolean, onTake: () -> Unit, onSnooze: () -> Unit, onSkip: () -> Unit, onNothingPending: () -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     var meds by remember { mutableStateOf<List<Medication>?>(null) }
     LaunchedEffect(at) {

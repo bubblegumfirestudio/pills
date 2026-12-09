@@ -73,6 +73,7 @@ fun CareScreen(
             contentPadding = PaddingValues(start = 22.dp, end = 22.dp, top = 8.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+            item { com.daydose.app.ui.components.DaydoseSays("Save your doctors and pharmacy so you can call them with one tap. I'll remind you about visits too.", mood = com.daydose.app.ui.mascot.MascotMood.HAPPY) }
             item {
                 TipCard(
                     "care",

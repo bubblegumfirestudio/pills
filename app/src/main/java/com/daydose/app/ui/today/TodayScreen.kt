@@ -133,6 +133,10 @@ fun TodayScreen(
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             item { Header(state.date, onOpenSettings, onOpenTour) }
+            if (!state.loading) item {
+                val (mood, line) = todayLine(state, state.date == today, context)
+                com.daydose.app.ui.components.DaydoseSays(line, mood = mood)
+            }
             item { PermissionBanners(onOpenSettings) }
             if (!state.loading && !state.hasMeds) {
                 item { EmptyState(onAddMed) }
@@ -532,6 +536,22 @@ private fun AsNeededSection(meds: List<Medication>, items: List<DoseItem>, onLog
     }
 }
 
+/** What Daydose says at the top of Today, and how he looks saying it. */
+private fun todayLine(state: TodayState, isToday: Boolean, context: android.content.Context): Pair<com.daydose.app.ui.mascot.MascotMood?, String> {
+    val next = state.next
+    val left = state.total - state.taken
+    return when {
+        !state.hasMeds -> com.daydose.app.ui.mascot.MascotMood.WAVE to "Hi! Add a medicine and I'll remind you right on time."
+        !isToday -> null to "Here's what was planned for this day. Tap a dose to change it."
+        state.total == 0 -> null to "Nothing to take today. Enjoy your day!"
+        next == null -> com.daydose.app.ui.mascot.MascotMood.PARTY to "All done for today! I'm so proud of you."
+        next.scheduledAt < state.now - 15 * 60_000L -> com.daydose.app.ui.mascot.MascotMood.SASSY to
+            "Psst… your ${formatTime(context, next.scheduledAt)} ${next.med.name} is still waiting on you."
+        state.streak > 2 -> com.daydose.app.ui.mascot.MascotMood.PROUD to "${state.streak} days in a row! $left to go today."
+        else -> null to (if (left == 1) "Just 1 dose left today." else "$left doses left today.") + " I'll ring at ${formatTime(context, next.scheduledAt)}."
+    }
+}
+
 @Composable
 private fun EmptyState(onAddMed: () -> Unit) {
     Column(
@@ -539,14 +559,13 @@ private fun EmptyState(onAddMed: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        PillIcon(com.daydose.app.data.PillShape.CAPSULE, 0xFF4C7DF0, size = 72.dp)
-        Text("Let's add your first medication", style = MaterialTheme.typography.titleLarge, color = Day.colors.ink)
+        Text("Let's add your first medicine", style = MaterialTheme.typography.titleLarge, color = Day.colors.ink, fontFamily = Manrope, fontWeight = FontWeight.ExtraBold)
         Text(
-            "Daydose reminds you at the right time, tracks what you've taken, and tells you before you run out. Free, with no limits.",
+            "I remind you at the right time, keep track of what you've taken, and tell you before you run out.",
             style = MaterialTheme.typography.bodyMedium, color = Day.colors.muted,
         )
         Spacer(Modifier.height(4.dp))
-        BigButton("Scan a prescription label", onAddMed, modifier = Modifier.walkTarget("today_add"))
+        BigButton("Snap a picture of the label", onAddMed, modifier = Modifier.walkTarget("today_add"))
     }
 }
 

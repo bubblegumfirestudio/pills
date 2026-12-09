@@ -180,6 +180,7 @@ fun SettingsScreen(onBack: () -> Unit, onOpenTour: () -> Unit, onOpenSetup: () -
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 22.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(22.dp),
         ) {
+            com.daydose.app.ui.components.DaydoseSays("Make me yours! Pick my mood, how your alarm looks and sounds, and more.")
             Section("Easy to use") {
                 ToggleRow("Easy mode", "Bigger text and buttons, and fewer things on screen.", settings.easyMode) { v ->
                     c.settings.update { it.copy(easyMode = v) }

@@ -131,6 +131,7 @@ fun ReportScreen(onBack: () -> Unit) {
             contentPadding = PaddingValues(start = 22.dp, end = 22.dp, top = 8.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            item { com.daydose.app.ui.components.DaydoseSays("Pick how far back to go and I'll make a report you can send to your doctor.", mood = com.daydose.app.ui.mascot.MascotMood.PROUD) }
             item {
                 Text(
                     "One PDF with your medicines, every dose and your blood pressure readings. Made on this phone, no internet or account needed.",

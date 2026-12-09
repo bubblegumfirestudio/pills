@@ -120,6 +120,7 @@ fun EditContactScreen(contactId: Long, kind: ContactKind, onDone: () -> Unit) {
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 22.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
+            com.daydose.app.ui.components.DaydoseSays("Save their name and number so you can call with one tap.", mood = com.daydose.app.ui.mascot.MascotMood.HAPPY)
             CareField(
                 if (realKind == ContactKind.DOCTOR) "Doctor's name" else "Pharmacy name", name, { name = it },
                 placeholder = if (realKind == ContactKind.DOCTOR) "e.g. Dr. Patel" else "e.g. Main Street Pharmacy",
@@ -224,6 +225,7 @@ fun EditAppointmentScreen(appointmentId: Long, initialDay: Long, onDone: () -> U
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 22.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
+            com.daydose.app.ui.components.DaydoseSays("Tell me about the visit and I'll remind you before it.", mood = com.daydose.app.ui.mascot.MascotMood.THINK)
             CareField("What is it?", title, { title = it }, placeholder = "e.g. Checkup, blood test, eye exam")
             ContactChooserRow(ContactKind.DOCTOR, "With", doctor) { pickDoctor = true }
 
