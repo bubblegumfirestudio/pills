@@ -15,7 +15,7 @@ API = "https://commons.wikimedia.org/w/api.php"
 # name -> (search phrases, clip seconds, words a good title should contain)
 WANTED = {
     "rooster": (["rooster crowing", "rooster crow", "cock crowing", "gallus crowing"], 6, ["rooster", "cock", "crow", "gallus", "chicken"]),
-    "ocean": (["ocean waves crashing", "sea waves beach", "surf waves shore"], 7, ["waves", "surf", "beach", "shore", "breakers"]),
+    "ocean": (["ocean waves crashing", "sea waves beach", "waves on shore"], 7, ["waves", "breakers", "shore"]),
     "birds": (["birdsong morning", "dawn chorus birds", "songbird"], 6, ["bird", "chirp", "warbler", "robin", "blackbird", "dawn chorus"]),
     "rain": (["rain sound", "rainfall", "light rain"], 7, ["rain"]),
     "alarm_clock": (["alarm clock ringing", "mechanical alarm clock", "bell alarm clock"], 5, ["alarm", "clock", "bell"]),
@@ -86,6 +86,8 @@ def main():
                 if not any(w in low_title for w in words):
                     continue
                 if any(x in low_title for x in EXCLUDE if x not in EXCLUDE_OK.get(name, ())):
+                    continue
+                if " - " in title:  # "Artist - 05 - Track" is how music albums are named
                     continue
                 if not (low_lic.startswith(OK_LICENSES) or "public domain" in low_lic or "cc0" in low_lic):
                     continue
