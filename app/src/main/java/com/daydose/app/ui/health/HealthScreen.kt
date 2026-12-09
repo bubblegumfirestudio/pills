@@ -165,8 +165,17 @@ fun HealthScreen(onOpenReport: () -> Unit = {}) {
         }
     }
 
+    // First visit: Daydose explains how tracking works, then the walkthrough points at the buttons.
+    val tipsSeen by context.container.settings.state.collectAsState()
+    val introSeen = com.daydose.app.ui.onboarding.BP_INTRO_SEEN in tipsSeen.tipsSeen
+    if (!introSeen) {
+        com.daydose.app.ui.onboarding.BpIntroDialog(onDone = {
+            context.container.settings.update { it.copy(tipsSeen = it.tipsSeen + com.daydose.app.ui.onboarding.BP_INTRO_SEEN) }
+        })
+    }
     Walkthrough(
         Walkthroughs.HEALTH,
+        enabled = introSeen,
         steps = listOf(
             WalkStep(
                 "health_add", "Add a reading",

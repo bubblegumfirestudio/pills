@@ -111,6 +111,7 @@ class ScreenTourTest {
                         key(screen, m) {
                             when (screen) {
                                 "welcome" -> WelcomeScreen(onFinish = {})
+                                "setup" -> com.daydose.app.ui.onboarding.OnboardingScreen(onFinish = {})
                                 "today" -> TodayScreen({}, {}, {}, {}, {}, {})
                                 "meds" -> MedsScreen(onEdit = {}, onScan = {}, onOpenCare = {})
                                 "edit" -> EditMedScreen(medId = editId, onDone = {})
@@ -151,10 +152,27 @@ class ScreenTourTest {
             // First-visit walkthroughs, each shown as it first appears and after tapping Next once.
             mode = Mode.STANDARD
             context.container.settings.update { it.copy(easyMode = false) }
+            // The new mascot setup: greeting, how many, add the first medicine.
+            screen = "setup"
+            shot("setup_1")
+            runCatching {
+                rule.onAllNodesWithText("Hi Daydose! Let's go")[0].performClick()
+                shot("setup_2")
+                rule.onAllNodesWithText("Just 1")[0].performClick()
+                shot("setup_3")
+            }
+            // The blood pressure intro on the first visit to Health.
+            screen = "settings"
+            rule.waitForIdle()
+            context.container.settings.update { it.copy(tipsSeen = it.tipsSeen - com.daydose.app.ui.onboarding.BP_INTRO_SEEN) }
+            screen = "health"
+            rule.mainClock.advanceTimeBy(800)
+            shot("bp_intro")
+            context.container.settings.update { it.copy(tipsSeen = it.tipsSeen + com.daydose.app.ui.onboarding.BP_INTRO_SEEN) }
             listOf("today", "meds", "health").forEach { s ->
                 screen = "settings"
                 rule.waitForIdle()
-                context.container.settings.update { it.copy(tipsSeen = it.tipsSeen - Walkthroughs.ALL) }
+                context.container.settings.update { it.copy(tipsSeen = it.tipsSeen - Walkthroughs.ALL + com.daydose.app.ui.onboarding.BP_INTRO_SEEN) }
                 screen = s
                 // The walkthrough waits a moment for the screen to settle; move the test clock past that.
                 rule.mainClock.advanceTimeBy(1500)

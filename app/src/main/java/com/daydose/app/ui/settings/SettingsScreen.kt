@@ -108,6 +108,7 @@ fun SettingsScreen(onBack: () -> Unit, onOpenTour: () -> Unit) {
         billingNotice?.let { message = it; c.billing.clearNotice() }
     }
     var pendingRestore by remember { mutableStateOf<Backup.Parsed?>(null) }
+    var showSounds by remember { mutableStateOf(false) }
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         health = ReminderHealth.check(context)
@@ -244,7 +245,9 @@ fun SettingsScreen(onBack: () -> Unit, onOpenTour: () -> Unit) {
                 AlertStylePicker(settings.defaultAlertStyle) { style -> c.settings.update { it.copy(defaultAlertStyle = style) } }
                 Text("You can choose a different alert for each medication.", style = MaterialTheme.typography.bodySmall, color = Day.colors.muted)
 
-                SettingRow("Sound", settings.soundName) {
+                SettingRow("Sound", settings.soundName) { showSounds = true }
+                if (showSounds) SoundSheet(onDismiss = { showSounds = false }) {
+                    showSounds = false
                     val intent = Intent(RingtoneManager.ACTION_RINGTONE_PICKER)
                         .putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_ALARM or RingtoneManager.TYPE_NOTIFICATION)
                         .putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, "Reminder sound")
@@ -273,6 +276,10 @@ fun SettingsScreen(onBack: () -> Unit, onOpenTour: () -> Unit) {
                     "Volume follows your phone's alarm volume for alarms and notification volume for notifications.",
                     style = MaterialTheme.typography.bodySmall, color = Day.colors.muted,
                 )
+            }
+
+            Section("Daydose") {
+                DaydoseLookSettings()
             }
 
             // Backup

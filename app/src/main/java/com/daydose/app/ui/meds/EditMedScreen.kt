@@ -85,7 +85,6 @@ import java.time.LocalDate
 import java.time.format.TextStyle
 import java.util.Locale
 
-private val Instructions = listOf("With food", "Empty stomach", "Before bed", "With water")
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -430,10 +429,7 @@ fun EditMedScreen(medId: Long, onDone: () -> Unit, onFindReference: (Long, Boole
             // Instructions
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 SectionLabel("Instructions")
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Instructions.forEach { ins -> Chip(ins, instructions.equals(ins, true)) { instructions = if (instructions.equals(ins, true)) "" else ins } }
-                }
-                Field("Note (optional)", instructions, { instructions = it }, placeholder = "e.g. take with a full glass of water")
+                InstructionPicker(instructions, { instructions = it })
             }
 
             // Doctor and pharmacy

@@ -32,6 +32,12 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v5
 
+      - name: Use real recordings for some reminder sounds (falls back to built-in ones)
+        shell: bash
+        run: |
+          sudo apt-get install -y -qq ffmpeg >/dev/null 2>&1 || true
+          python3 .github/scripts/fetch_sounds.py || echo "::notice title=Sounds::Fetch step failed; built-in sounds kept"
+
       - name: Unit tests
         shell: bash
         run: |
@@ -143,6 +149,12 @@ jobs:
           java-version: '17'
 
       - uses: gradle/actions/setup-gradle@v5
+
+      - name: Use real recordings for some reminder sounds (falls back to built-in ones)
+        shell: bash
+        run: |
+          sudo apt-get install -y -qq ffmpeg >/dev/null 2>&1 || true
+          python3 .github/scripts/fetch_sounds.py || echo "::notice title=Sounds::Fetch step failed; built-in sounds kept"
 
       - name: Build app and test APKs
         shell: bash

@@ -177,7 +177,7 @@ private fun AppRoot(onboardingDone: Boolean, easyMode: Boolean) {
     Column(Modifier.fillMaxSize().background(Day.colors.background)) {
         Box(Modifier.weight(1f).statusBarsPadding()) {
             NavHost(nav, startDestination = "today") {
-                composable("welcome") { WelcomeScreen(onFinish = { nav.popBackStack() }) }
+                composable("welcome") { com.daydose.app.ui.onboarding.OnboardingScreen(onFinish = { nav.popBackStack() }) }
                 composable("tour") { WelcomeScreen(onFinish = { nav.popBackStack() }) }
                 composable("today") {
                     TodayScreen(

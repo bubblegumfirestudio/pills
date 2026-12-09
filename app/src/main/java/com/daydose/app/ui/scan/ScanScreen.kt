@@ -595,11 +595,7 @@ internal fun Review(
                         )
                     }
                 }
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("With food", "Empty stomach", "Before bed", "With water").forEach { ins ->
-                        Chip(ins, instructions.equals(ins, true)) { instructions = if (instructions.equals(ins, true)) "" else ins }
-                    }
-                }
+                com.daydose.app.ui.meds.InstructionPicker(instructions, { instructions = it })
             }
 
             // Reminders

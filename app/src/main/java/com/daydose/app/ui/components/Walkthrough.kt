@@ -91,7 +91,8 @@ object Walkthroughs {
     const val TODAY = "walk_today"
     const val MEDS = "walk_meds"
     const val HEALTH = "walk_health"
-    val ALL = setOf(TODAY, MEDS, HEALTH)
+    const val BP_INTRO = "bp_intro"
+    val ALL = setOf(TODAY, MEDS, HEALTH, BP_INTRO)
 }
 
 /** Marks this element as something a walkthrough can point at. Does nothing outside the app's main screen. */
