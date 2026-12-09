@@ -21,6 +21,7 @@ jobs:
       VERSION_CODE: ${{ github.run_number }}
       ADMOB_APP_ID: ${{ secrets.ADMOB_APP_ID }}
       ADMOB_BANNER_ID: ${{ secrets.ADMOB_BANNER_ID }}
+      ADMOB_INTERSTITIAL_ID: ${{ secrets.ADMOB_INTERSTITIAL_ID }}
     steps:
       - uses: actions/checkout@v5
 
@@ -71,6 +72,9 @@ jobs:
             echo "::notice title=Ads::Using real AdMob IDs"
           else
             echo "::notice title=Ads::No AdMob secrets, using Google test ad IDs"
+          fi
+          if [ -n "$ADMOB_APP_ID" ] && [ -z "$ADMOB_INTERSTITIAL_ID" ]; then
+            echo "::warning title=Ads::No ADMOB_INTERSTITIAL_ID secret, so full-screen ads use Google's test unit and earn nothing"
           fi
 
       - name: Build release bundle (AAB for Google Play)

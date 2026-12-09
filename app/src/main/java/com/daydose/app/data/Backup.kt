@@ -68,6 +68,7 @@ object Backup {
                     put("title", a.title); a.doctorId?.let { put("doctorId", it) }; put("startsAt", a.startsAt)
                     put("location", a.location); put("note", a.note)
                     put("remindDayBefore", a.remindDayBefore); put("remindHourBefore", a.remindHourBefore)
+                    if (a.customRemindAt > 0) put("customRemindAt", a.customRemindAt)
                 })
             }
         })
@@ -167,6 +168,7 @@ object Backup {
                 note = o.optString("note"),
                 remindDayBefore = o.optBoolean("remindDayBefore", true),
                 remindHourBefore = o.optBoolean("remindHourBefore", true),
+                customRemindAt = o.optLong("customRemindAt", 0L),
             )
         }
         val ph = root.optJSONObject("photos") ?: JSONObject()

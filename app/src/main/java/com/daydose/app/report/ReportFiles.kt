@@ -1,10 +1,12 @@
 package com.daydose.app.report
 
+import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.pdf.PdfRenderer
+import android.os.Build
 import android.os.ParcelFileDescriptor
 import androidx.core.content.FileProvider
 import com.daydose.app.container
@@ -80,7 +82,13 @@ object ReportFiles {
             .putExtra(Intent.EXTRA_STREAM, uri(context, file))
             .putExtra(Intent.EXTRA_SUBJECT, subject)
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        context.startActivity(Intent.createChooser(send, "Share or save").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        // Android tells ShareChosenReceiver when an app is picked. Closing the sheet without
+        // picking one sends nothing, so only a real export counts.
+        val chosen = PendingIntent.getBroadcast(
+            context, 8, Intent(context, ShareChosenReceiver::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0),
+        )
+        context.startActivity(Intent.createChooser(send, "Share or save", chosen.intentSender).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
     /** Opens the file in another app, such as a PDF viewer. Returns false when no app can open it. */

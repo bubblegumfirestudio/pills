@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
@@ -41,7 +42,10 @@ import com.daydose.app.data.Medication
 import com.daydose.app.data.Schedule
 import com.daydose.app.ui.components.BigButton
 import com.daydose.app.ui.components.MedImage
-import com.daydose.app.ui.components.TipCard
+import com.daydose.app.ui.components.WalkStep
+import com.daydose.app.ui.components.Walkthrough
+import com.daydose.app.ui.components.Walkthroughs
+import com.daydose.app.ui.components.walkTarget
 import androidx.compose.material.icons.rounded.MedicalServices
 import com.daydose.app.ui.theme.Day
 import com.daydose.app.util.formatMinutes
@@ -55,6 +59,8 @@ fun MedsScreen(onEdit: (Long) -> Unit, onScan: () -> Unit, onOpenCare: () -> Uni
     val flow = remember { context.container.db.medicationDao().observeAll() }
     val meds by flow.collectAsState(initial = null)
 
+    MedsWalkthrough(loaded = meds != null)
+
     Box(Modifier.fillMaxSize()) {
         LazyColumn(
             Modifier.fillMaxSize(),
@@ -64,14 +70,7 @@ fun MedsScreen(onEdit: (Long) -> Unit, onScan: () -> Unit, onOpenCare: () -> Uni
             item {
                 Text("Medications", style = MaterialTheme.typography.headlineMedium, color = Day.colors.ink, modifier = Modifier.padding(bottom = 6.dp))
             }
-            item {
-                TipCard(
-                    "meds",
-                    "Your medicine list",
-                    "Tap a medicine to change its time, add a photo, or pause it. Tap the + button to scan a new prescription label, or type one in.",
-                )
-            }
-            item { CareEntry(onOpenCare) }
+            item { Box(Modifier.walkTarget("meds_care")) { CareEntry(onOpenCare) } }
             val list = meds
             if (list != null && list.isEmpty()) {
                 item {
@@ -87,20 +86,46 @@ fun MedsScreen(onEdit: (Long) -> Unit, onScan: () -> Unit, onOpenCare: () -> Uni
                     }
                 }
             }
-            items(list.orEmpty(), key = { it.id }) { med -> MedRow(med) { onEdit(med.id) } }
+            itemsIndexed(list.orEmpty(), key = { _, m -> m.id }) { i, med ->
+                Box(if (i == 0) Modifier.walkTarget("meds_first") else Modifier) { MedRow(med) { onEdit(med.id) } }
+            }
         }
         Surface(
             onClick = onScan,
             shape = RoundedCornerShape(20.dp),
             color = Day.colors.accent,
             shadowElevation = 8.dp,
-            modifier = Modifier.align(Alignment.BottomEnd).padding(22.dp).size(60.dp),
+            modifier = Modifier.align(Alignment.BottomEnd).padding(22.dp).size(60.dp).walkTarget("meds_add"),
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(Icons.Rounded.Add, contentDescription = "Add a medication", tint = Color.White, modifier = Modifier.size(28.dp))
             }
         }
     }
+}
+
+@Composable
+private fun MedsWalkthrough(loaded: Boolean) {
+    Walkthrough(
+        Walkthroughs.MEDS,
+        enabled = loaded,
+        steps = listOf(
+            WalkStep(
+                "meds_add", "Add a medicine",
+                "Tap + to scan the label on a prescription bottle, one bottle at a time. You can also type a medicine in.",
+            ),
+            WalkStep(
+                "meds_first", "Change a medicine",
+                "Tap a medicine to change its times or dose, add a photo of the pill, or pause it. Past doses stay in your history.",
+                needsTarget = true,
+            ),
+            WalkStep(
+                "meds_care", "Doctors and pharmacy",
+                "Save phone numbers and addresses here, and add appointments with reminders.",
+                needsTarget = true,
+            ),
+        ),
+    )
 }
 
 @Composable

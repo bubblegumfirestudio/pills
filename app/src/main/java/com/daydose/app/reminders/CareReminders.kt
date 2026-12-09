@@ -12,7 +12,7 @@ object CareReminders {
     /** A reminder missed while the phone was off still shows if it's at most this old. */
     const val MISSED_WINDOW = 2 * HOUR
 
-    enum class Kind { DAY_BEFORE, HOUR_BEFORE }
+    enum class Kind { DAY_BEFORE, HOUR_BEFORE, CUSTOM }
 
     /** Every reminder moment for [appts], paired with the appointment and which reminder it is. */
     fun reminderTimes(appts: List<Appointment>): List<Triple<Long, Appointment, Kind>> =
@@ -20,6 +20,7 @@ object CareReminders {
             buildList {
                 if (a.remindDayBefore) add(Triple(a.startsAt - DAY, a, Kind.DAY_BEFORE))
                 if (a.remindHourBefore) add(Triple(a.startsAt - HOUR, a, Kind.HOUR_BEFORE))
+                if (a.customRemindAt in 1 until a.startsAt) add(Triple(a.customRemindAt, a, Kind.CUSTOM))
             }
         }
 

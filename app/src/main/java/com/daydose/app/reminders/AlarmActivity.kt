@@ -88,6 +88,7 @@ class AlarmActivity : ComponentActivity() {
             window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON)
         }
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        container.fullScreenAds.onAlarmScreen()
         enableEdgeToEdge()
         val test = intent.getBooleanExtra(ReminderReceiver.EXTRA_TEST, false)
         val at = if (test) System.currentTimeMillis() else intent.getLongExtra(ReminderReceiver.EXTRA_AT, 0L)
@@ -217,11 +218,6 @@ private fun AlarmContent(at: Long, test: Boolean, onTake: () -> Unit, onSnooze: 
                     border = null,
                 ) { Text("Skip dose", color = Color.White, fontFamily = Inter, fontWeight = FontWeight.SemiBold, fontSize = 16.sp) }
             }
-            Text(
-                "No ads ever appear on this screen",
-                color = Color(0xFF8FA0B6), fontFamily = Inter, fontSize = 13.sp,
-                modifier = Modifier.align(Alignment.CenterHorizontally),
-            )
         }
     }
 }

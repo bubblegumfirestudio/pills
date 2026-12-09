@@ -79,7 +79,7 @@ object Notifications {
             description = "Lets you know when a medication is running low"
         }
         val appointments = NotificationChannel(CHANNEL_APPOINTMENTS, "Appointment reminders", NotificationManager.IMPORTANCE_HIGH).apply {
-            description = "Reminders the day before and an hour before a doctor's appointment"
+            description = "Reminders before a doctor's appointment"
         }
         val bp = NotificationChannel(CHANNEL_BP, "Blood pressure reminders", NotificationManager.IMPORTANCE_DEFAULT).apply {
             description = "Reminders to check your blood pressure, if you turn them on"
@@ -258,6 +258,17 @@ object Notifications {
         val title = when (kind) {
             CareReminders.Kind.DAY_BEFORE -> "Tomorrow at $time: ${appt.title}"
             CareReminders.Kind.HOUR_BEFORE -> "In 1 hour: ${appt.title}"
+            CareReminders.Kind.CUSTOM -> {
+                val zone = java.time.ZoneId.systemDefault()
+                val day = java.time.Instant.ofEpochMilli(appt.startsAt).atZone(zone).toLocalDate()
+                val today = java.time.LocalDate.now(zone)
+                val whenText = when (day) {
+                    today -> "Today"
+                    today.plusDays(1) -> "Tomorrow"
+                    else -> day.format(java.time.format.DateTimeFormatter.ofPattern("EEEE, MMMM d", java.util.Locale.getDefault()))
+                }
+                "$whenText at $time: ${appt.title}"
+            }
         }
         val text = listOfNotNull(
             doctor?.name,
@@ -296,7 +307,7 @@ object Notifications {
             builder.addAction(0, "Call", dial)
         }
         try {
-            NotificationManagerCompat.from(context).notify(1_500_000_000 + appt.id.toInt() * 2 + kind.ordinal, builder.build())
+            NotificationManagerCompat.from(context).notify(1_500_000_000 + appt.id.toInt() * 3 + kind.ordinal, builder.build())
         } catch (_: SecurityException) {}
     }
 

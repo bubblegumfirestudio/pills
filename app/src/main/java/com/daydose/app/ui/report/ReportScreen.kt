@@ -61,6 +61,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.daydose.app.container
 import com.daydose.app.report.ReportData
 import com.daydose.app.report.ReportFiles
 import com.daydose.app.ui.components.BigButton
@@ -77,7 +78,8 @@ private enum class Preset(val label: String, val days: Int) { D7("7 days", 7), D
 
 /**
  * One combined report for the doctor: pick a period, see the PDF, then share or save it.
- * Built on the phone, works offline, and never shows ads or upgrade prompts.
+ * Built on the phone and works offline. No banner or upgrade prompt here. Once a report is shared
+ * and the person comes back to Daydose, one full-screen ad may show (see FullScreenAds).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -101,6 +103,9 @@ fun ReportScreen(onBack: () -> Unit) {
     var exporting by remember { mutableStateOf(false) }
 
     val widthPx = with(LocalDensity.current) { (LocalConfiguration.current.screenWidthDp.dp - 44.dp).roundToPx() }.coerceIn(400, 1200)
+
+    // Load a full-screen ad now so it's ready when the person comes back from sharing.
+    LaunchedEffect(Unit) { context.container.fullScreenAds.preload() }
 
     LaunchedEffect(from, to) {
         busy = true

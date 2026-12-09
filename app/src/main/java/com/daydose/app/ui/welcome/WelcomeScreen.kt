@@ -67,6 +67,7 @@ import com.daydose.app.data.PillShape
 import com.daydose.app.reminders.Notifications
 import com.daydose.app.ui.components.BigButton
 import com.daydose.app.ui.components.PillIcon
+import com.daydose.app.ui.components.Walkthroughs
 import com.daydose.app.ui.theme.Day
 import com.daydose.app.ui.theme.Manrope
 
@@ -85,8 +86,15 @@ fun WelcomeScreen(onFinish: () -> Unit) {
     var notifOk by remember { mutableStateOf(Notifications.canPost(context)) }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { notifOk = it || Notifications.canPost(context) }
 
+    // Finishing the pages leads into the walkthrough of the Today screen (again, when the tour is
+    // replayed from Help). Skipping skips both.
     fun finish() {
-        store.update { it.copy(onboardingDone = true) }
+        store.update { it.copy(onboardingDone = true, tipsSeen = it.tipsSeen - Walkthroughs.TODAY) }
+        onFinish()
+    }
+
+    fun skip() {
+        store.update { it.copy(onboardingDone = true, tipsSeen = it.tipsSeen + Walkthroughs.TODAY) }
         onFinish()
     }
 
@@ -94,7 +102,7 @@ fun WelcomeScreen(onFinish: () -> Unit) {
         Row(Modifier.fillMaxWidth().padding(start = 22.dp, end = 8.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Step ${page + 1} of $PAGES", style = MaterialTheme.typography.labelLarge, color = Day.colors.muted, modifier = Modifier.weight(1f))
             if (page < PAGES - 1) {
-                TextButton(onClick = ::finish) { Text("Skip tour", color = Day.colors.accent, style = MaterialTheme.typography.labelLarge) }
+                TextButton(onClick = ::skip) { Text("Skip tour", color = Day.colors.accent, style = MaterialTheme.typography.labelLarge) }
             }
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -117,7 +125,7 @@ fun WelcomeScreen(onFinish: () -> Unit) {
                     0 -> Page(
                         art = { PillIcon(PillShape.CAPSULE, 0xFF4C7DF0, size = 120.dp) },
                         title = "Welcome to Daydose",
-                        body = "Daydose reminds you when it's time to take your medicine, and keeps track of what you've taken.\n\nThis short tour shows you how it works. It takes about a minute. Tap Next to go on.",
+                        body = "Daydose reminds you when it's time to take your medicine, and keeps track of what you've taken.\n\nThis short tour shows you how it works. It takes about a minute. Tap Next to go on. Afterwards, we'll point out the main buttons on your screen.",
                     )
                     1 -> Page(
                         art = { AlarmMock() },
@@ -142,7 +150,7 @@ fun WelcomeScreen(onFinish: () -> Unit) {
                             }
                         },
                         title = "Doctors and appointments",
-                        body = "Save your doctor's and pharmacy's phone numbers so you can call them with one tap.\n\nAdd your appointments and they'll show up on your day, with a reminder the day before and an hour before.",
+                        body = "Save your doctor's and pharmacy's phone numbers so you can call them with one tap.\n\nAdd your appointments and they'll show up on your day, with a reminder the day before, an hour before, or at a time you choose.",
                     )
                     else -> {
                         Page(

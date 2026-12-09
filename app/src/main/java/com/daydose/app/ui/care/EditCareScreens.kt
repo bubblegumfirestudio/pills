@@ -126,7 +126,7 @@ fun EditContactScreen(contactId: Long, kind: ContactKind, onDone: () -> Unit) {
                 capitalization = KeyboardCapitalization.Words,
             )
             CareField("Phone number", phone, { phone = it }, keyboard = KeyboardType.Phone)
-            CareField("Address", address, { address = it }, placeholder = "Street, city", capitalization = KeyboardCapitalization.Words, singleLine = false)
+            CareField("Address (optional)", address, { address = it }, placeholder = "Street, city", capitalization = KeyboardCapitalization.Words, singleLine = false)
             CareField(
                 "Note (optional)", note, { note = it },
                 placeholder = if (realKind == ContactKind.DOCTOR) "e.g. heart doctor, office hours 9 to 5" else "e.g. Rx number, drive-through",
@@ -179,6 +179,12 @@ fun EditAppointmentScreen(appointmentId: Long, initialDay: Long, onDone: () -> U
     var note by remember { mutableStateOf("") }
     var dayBefore by remember { mutableStateOf(true) }
     var hourBefore by remember { mutableStateOf(true) }
+    // A reminder at a day and time the person picks. Kept as a date and minutes-after-midnight while editing.
+    var customOn by remember { mutableStateOf(false) }
+    var customDate by remember { mutableStateOf<LocalDate?>(null) }
+    var customMinutes by remember { mutableIntStateOf(9 * 60) }
+    var pickCustomDate by remember { mutableStateOf(false) }
+    var pickCustomTime by remember { mutableStateOf(false) }
     var pickDate by remember { mutableStateOf(false) }
     var pickTime by remember { mutableStateOf(false) }
     var pickDoctor by remember { mutableStateOf(false) }
@@ -192,11 +198,24 @@ fun EditAppointmentScreen(appointmentId: Long, initialDay: Long, onDone: () -> U
                 val local = Instant.ofEpochMilli(a.startsAt).atZone(zone)
                 date = local.toLocalDate(); minutes = local.hour * 60 + local.minute
                 dayBefore = a.remindDayBefore; hourBefore = a.remindHourBefore
+                if (a.customRemindAt > 0) {
+                    val r = Instant.ofEpochMilli(a.customRemindAt).atZone(zone)
+                    customOn = true; customDate = r.toLocalDate(); customMinutes = r.hour * 60 + r.minute
+                }
             }
             loaded = true
         }
     }
     val doctor = contacts.firstOrNull { it.id == doctorId }
+    val startsAt = Schedule.toMillis(date, minutes, zone)
+    val customDay = customDate ?: date
+    val customAt = Schedule.toMillis(customDay, customMinutes, zone)
+    val customProblem = when {
+        !customOn -> null
+        customAt >= startsAt -> "Pick a time before the appointment."
+        customAt <= System.currentTimeMillis() -> "That time has already passed. Pick a later time."
+        else -> null
+    }
 
     Column(Modifier.fillMaxSize().background(Day.colors.background).imePadding()) {
         EditHeader(if (appointmentId == 0L) "Add an appointment" else "Edit appointment", onDone, if (original != null) ({ confirmDelete = true }) else null)
@@ -234,6 +253,31 @@ fun EditAppointmentScreen(appointmentId: Long, initialDay: Long, onDone: () -> U
                 Text("Remind me", style = MaterialTheme.typography.labelLarge, color = Day.colors.ink)
                 ToggleLine("The day before", dayBefore) { dayBefore = it }
                 ToggleLine("1 hour before", hourBefore) { hourBefore = it }
+                ToggleLine("At a time I choose", customOn) { on ->
+                    customOn = on
+                    if (on && customDate == null) {
+                        // A sensible first suggestion: 8 AM on the day, or 2 hours before an early appointment.
+                        if (minutes >= 10 * 60) { customDate = date; customMinutes = 8 * 60 }
+                        else { val t = minutes - 120; customDate = if (t >= 0) date else date.minusDays(1); customMinutes = (t + 1440) % 1440 }
+                    }
+                }
+                if (customOn) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        OutlinedButton(onClick = { pickCustomDate = true }, shape = RoundedCornerShape(16.dp), modifier = Modifier.weight(1.4f).heightIn(min = 56.dp)) {
+                            Icon(Icons.Rounded.CalendarMonth, contentDescription = null, tint = Day.colors.accent)
+                            Text("  " + customDay.format(DateTimeFormatter.ofPattern("EEE, MMM d", Locale.getDefault())), color = Day.colors.ink, style = MaterialTheme.typography.titleSmall)
+                        }
+                        OutlinedButton(onClick = { pickCustomTime = true }, shape = RoundedCornerShape(16.dp), modifier = Modifier.weight(1f).heightIn(min = 56.dp)) {
+                            Icon(Icons.Rounded.Schedule, contentDescription = null, tint = Day.colors.accent)
+                            Text("  " + formatMinutes(context, customMinutes), color = Day.colors.ink, style = MaterialTheme.typography.titleSmall)
+                        }
+                    }
+                    Text(
+                        customProblem ?: "We'll remind you on ${customDay.format(DateTimeFormatter.ofPattern("EEEE, MMMM d", Locale.getDefault()))} at ${formatMinutes(context, customMinutes)}.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (customProblem != null) Day.colors.danger else Day.colors.muted,
+                    )
+                }
             }
         }
         Box(Modifier.padding(horizontal = 22.dp, vertical = 12.dp).navigationBarsPadding()) {
@@ -242,11 +286,12 @@ fun EditAppointmentScreen(appointmentId: Long, initialDay: Long, onDone: () -> U
                     id = original?.id ?: 0,
                     title = title.trim(),
                     doctorId = doctorId,
-                    startsAt = Schedule.toMillis(date, minutes, zone),
+                    startsAt = startsAt,
                     location = location.trim(),
                     note = note.trim(),
                     remindDayBefore = dayBefore,
                     remindHourBefore = hourBefore,
+                    customRemindAt = if (customOn) customAt else 0L,
                 )
                 scope.launch {
                     if (item.id == 0L) c.db.careDao().insertAppointment(item) else c.db.careDao().updateAppointment(item)
@@ -255,8 +300,31 @@ fun EditAppointmentScreen(appointmentId: Long, initialDay: Long, onDone: () -> U
                     c.scheduler.scheduleCare()
                     onDone()
                 }
-            }, enabled = title.isNotBlank())
+            }, enabled = title.isNotBlank() && customProblem == null)
         }
+    }
+
+    if (pickCustomDate) {
+        val state = rememberDatePickerState(initialSelectedDateMillis = customDay.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli())
+        DatePickerDialog(
+            onDismissRequest = { pickCustomDate = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    state.selectedDateMillis?.let { customDate = Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate() }
+                    pickCustomDate = false
+                }) { Text("OK") }
+            },
+            dismissButton = { TextButton(onClick = { pickCustomDate = false }) { Text("Cancel") } },
+        ) { DatePicker(state = state) }
+    }
+    if (pickCustomTime) {
+        val state = rememberTimePickerState(initialHour = customMinutes / 60, initialMinute = customMinutes % 60, is24Hour = is24h(context))
+        AlertDialog(
+            onDismissRequest = { pickCustomTime = false },
+            confirmButton = { TextButton(onClick = { customMinutes = state.hour * 60 + state.minute; customDate = customDay; pickCustomTime = false }) { Text("OK") } },
+            dismissButton = { TextButton(onClick = { pickCustomTime = false }) { Text("Cancel") } },
+            text = { TimePicker(state = state) },
+        )
     }
 
     if (pickDoctor) {

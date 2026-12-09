@@ -1,6 +1,15 @@
 package com.daydose.app
 
+import android.app.Activity
 import android.content.Intent
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import com.daydose.app.ui.components.LocalWalkthrough
+import com.daydose.app.ui.components.WalkthroughController
+import com.daydose.app.ui.components.WalkthroughHost
+import com.daydose.app.ui.components.walkTarget
 import android.os.Bundle
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -80,13 +89,28 @@ class MainActivity : ComponentActivity() {
             intent?.hasCategory(Intent.CATEGORY_LAUNCHER) == true && DeepLink.pending.value == null
         setContent {
             val settings by container.settings.state.collectAsState()
+            val walkthrough = remember { WalkthroughController() }
             DaydoseTheme(easyMode = settings.easyMode) {
-                Box(Modifier.fillMaxSize()) {
-                    AppRoot(settings.onboardingDone, settings.easyMode)
-                    StudioSplash(show = fromLauncher)
+                CompositionLocalProvider(LocalWalkthrough provides walkthrough) {
+                    Box(Modifier.fillMaxSize()) {
+                        AppRoot(settings.onboardingDone, settings.easyMode)
+                        WalkthroughHost(walkthrough)
+                        StudioSplash(show = fromLauncher)
+                    }
                 }
             }
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        container.fullScreenAds.onAppForeground()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // Back from sharing a report: this is where its full-screen ad may show.
+        container.fullScreenAds.onAppResumed(this)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -107,6 +131,9 @@ private val Tabs = listOf(
 // Health holds blood pressure entry, so it stays ad-free like Today, the alarm and the report.
 private val AdRoutes = setOf("meds", "history", "care")
 
+// Arriving on one of these in normal use is a natural break, where an alarm-earned full-screen ad may show.
+private val BreakRoutes = AdRoutes
+
 @Composable
 private fun AppRoot(onboardingDone: Boolean, easyMode: Boolean) {
     val nav = rememberNavController()
@@ -118,6 +145,17 @@ private fun AppRoot(onboardingDone: Boolean, easyMode: Boolean) {
     LaunchedEffect(Unit) {
         // First launch: show the tour on top of Today, so finishing it lands on Today.
         if (!onboardingDone) nav.navigate("welcome")
+    }
+
+    val activity = LocalContext.current as? Activity
+    val walkthrough = LocalWalkthrough.current
+    var lastRoute by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(route) {
+        val from = lastRoute
+        lastRoute = route
+        if (activity != null && from != null && from != route && route in BreakRoutes && walkthrough?.isShowing != true) {
+            activity.container.fullScreenAds.onNaturalBreak(activity)
+        }
     }
 
     val link by DeepLink.pending.collectAsState()
@@ -231,6 +269,7 @@ private fun BottomTabs(tabs: List<Tab>, current: String?, onSelect: (Tab) -> Uni
                 Column(
                     Modifier
                         .weight(1f)
+                        .walkTarget("tab_${tab.route}")
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null,

@@ -51,7 +51,11 @@ class ReminderReceiver : BroadcastReceiver() {
                     val pending = c.doses.pendingAt(at, ZoneId.systemDefault())
                     if (pending.isNotEmpty()) {
                         Notifications.showDose(context, at, pending, followUp)
-                        if (!followUp) c.scheduler.scheduleFollowUp(at)
+                        if (!followUp) {
+                            c.scheduler.scheduleFollowUp(at)
+                            // Counts toward a full-screen ad shown later in normal use, never here.
+                            c.fullScreenAds.onDoseAlarm()
+                        }
                     }
                 }
                 if (!followUp) c.scheduler.rescheduleAll()

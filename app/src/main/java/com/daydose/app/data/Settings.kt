@@ -27,6 +27,7 @@ data class AppSettings(
     val reminderCheckSeen: Boolean = false,
     /** Bigger text and a simpler layout for people who find phones hard to use. */
     val easyMode: Boolean = false,
+    /** The first-use tutorial (welcome tour, then a walkthrough of Today) was finished or skipped. */
     val onboardingDone: Boolean = false,
     /** Ids of the one-time help tips that were dismissed. */
     val tipsSeen: Set<String> = emptySet(),
@@ -57,7 +58,8 @@ class SettingsStore(context: Context) {
         adsRemoved = prefs.getBoolean("ads_removed", false),
         reminderCheckSeen = prefs.getBoolean("reminder_check_seen", false),
         easyMode = prefs.getBoolean("easy_mode", false),
-        onboardingDone = prefs.getBoolean("onboarding_done", false),
+        // A new key, so people who saw the old tour before the walkthroughs existed get the new tutorial once.
+        onboardingDone = prefs.getBoolean("onboarding_v2", false),
         tipsSeen = prefs.getStringSet("tips_seen", null)?.toSet() ?: emptySet(),
         bpRemindersOn = prefs.getBoolean("bp_reminders", false),
         bpTimes = (prefs.getString("bp_times", null) ?: "480,1200")
@@ -79,7 +81,7 @@ class SettingsStore(context: Context) {
             .putBoolean("ads_removed", new.adsRemoved)
             .putBoolean("reminder_check_seen", new.reminderCheckSeen)
             .putBoolean("easy_mode", new.easyMode)
-            .putBoolean("onboarding_done", new.onboardingDone)
+            .putBoolean("onboarding_v2", new.onboardingDone)
             .putStringSet("tips_seen", new.tipsSeen)
             .putBoolean("bp_reminders", new.bpRemindersOn)
             .putString("bp_times", new.bpTimes.joinToString(","))
