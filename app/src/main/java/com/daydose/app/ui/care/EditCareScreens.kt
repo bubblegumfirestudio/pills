@@ -229,7 +229,7 @@ fun EditAppointmentScreen(appointmentId: Long, initialDay: Long, onDone: () -> U
 
             SectionLabel("When")
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedButton(onClick = { pickDate = true }, shape = RoundedCornerShape(16.dp), modifier = Modifier.weight(1.4f).height(60.dp)) {
+                OutlinedButton(onClick = { pickDate = true }, shape = RoundedCornerShape(16.dp), modifier = Modifier.weight(1.4f).heightIn(min = 60.dp)) {
                     Icon(Icons.Rounded.CalendarMonth, contentDescription = null, tint = Day.colors.accent)
                     Text("  " + date.format(DateTimeFormatter.ofPattern("EEE, MMM d", Locale.getDefault())), color = Day.colors.ink, style = MaterialTheme.typography.titleSmall)
                 }

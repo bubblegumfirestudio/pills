@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -262,7 +263,7 @@ private fun AppRoot(onboardingDone: Boolean, easyMode: Boolean) {
 private fun BottomTabs(tabs: List<Tab>, current: String?, onSelect: (Tab) -> Unit) {
     Column(Modifier.fillMaxWidth().background(Day.colors.card).navigationBarsPadding()) {
         HorizontalDivider(color = Day.colors.line)
-        Row(Modifier.fillMaxWidth().height(if (Day.easy) 84.dp else 72.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().heightIn(min = if (Day.easy) 84.dp else 72.dp).padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             tabs.forEach { tab ->
                 val selected = tab.route == current
                 val color = if (selected) Day.colors.ink else Day.colors.muted
@@ -288,7 +289,10 @@ private fun BottomTabs(tabs: List<Tab>, current: String?, onSelect: (Tab) -> Uni
                     ) {
                         Icon(tab.icon, contentDescription = null, tint = color, modifier = Modifier.size(if (Day.easy) 26.dp else 22.dp))
                     }
-                    Text(tab.label, style = if (Day.easy) MaterialTheme.typography.labelLarge else MaterialTheme.typography.labelSmall, color = color)
+                    Text(
+                        tab.label, style = if (Day.easy) MaterialTheme.typography.labelLarge else MaterialTheme.typography.labelSmall, color = color,
+                        maxLines = 1, softWrap = false,
+                    )
                 }
             }
         }

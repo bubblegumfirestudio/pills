@@ -65,6 +65,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -340,7 +341,9 @@ private fun HeroCard(state: TodayState, isToday: Boolean) {
     ) {
         val progress = if (state.total == 0) 0f else state.taken.toFloat() / state.total
         ProgressRing(progress, colors.heroTrack, colors.accentBright, Modifier.size(76.dp)) {
-            Text("${state.taken}/${state.total}", color = Color.White, fontFamily = Manrope, fontWeight = FontWeight.ExtraBold, fontSize = 19.sp)
+            // Sized to the ring, not the phone's font size, so it always fits inside the circle.
+            val ringText = with(LocalDensity.current) { 19.dp.toSp() }
+            Text("${state.taken}/${state.total}", color = Color.White, fontFamily = Manrope, fontWeight = FontWeight.ExtraBold, fontSize = ringText, maxLines = 1, softWrap = false)
         }
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             val next = state.next
@@ -489,7 +492,7 @@ private fun DoseCard(item: DoseItem, onTap: (DoseItem) -> Unit, onTake: (DoseIte
                 onClick = { onTake(item) },
                 shape = RoundedCornerShape(20.dp),
                 contentPadding = PaddingValues(horizontal = 18.dp),
-                modifier = Modifier.height(if (Day.easy) 52.dp else 40.dp),
+                modifier = Modifier.heightIn(min = if (Day.easy) 52.dp else 40.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = if (item.state == DoseState.OVERDUE) colors.danger else colors.accent,
                     contentColor = Color.White,

@@ -244,7 +244,7 @@ private fun AlarmMock() {
         Text("Time for your morning meds", color = Color(0xFFB9C4D3), fontSize = 13.sp)
         Spacer(Modifier.height(2.dp))
         Row(
-            Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(22.dp)).background(Color(0xFF0E6F68)),
+            Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(RoundedCornerShape(22.dp)).background(Color(0xFF0E6F68)),
             horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(Icons.Rounded.Check, contentDescription = null, tint = Color.White)
@@ -253,7 +253,7 @@ private fun AlarmMock() {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("Snooze", "Skip").forEach {
                 Box(
-                    Modifier.weight(1f).height(36.dp).clip(RoundedCornerShape(18.dp)).border(1.dp, Color(0xFF34506F), RoundedCornerShape(18.dp)),
+                    Modifier.weight(1f).heightIn(min = 36.dp).clip(RoundedCornerShape(18.dp)).border(1.dp, Color(0xFF34506F), RoundedCornerShape(18.dp)),
                     contentAlignment = Alignment.Center,
                 ) { Text(it, color = Color.White, fontSize = 13.sp) }
             }

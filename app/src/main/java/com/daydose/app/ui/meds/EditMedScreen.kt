@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -355,7 +356,7 @@ fun EditMedScreen(medId: Long, onDone: () -> Unit, onFindReference: (Long, Boole
                             Box(
                                 Modifier
                                     .weight(1f)
-                                    .height(44.dp)
+                                    .heightIn(min = 44.dp)
                                     .clip(RoundedCornerShape(12.dp))
                                     .background(if (on) Day.colors.accent else Day.colors.card)
                                     .clickable { daysMask = daysMask xor bit },
@@ -402,7 +403,7 @@ fun EditMedScreen(medId: Long, onDone: () -> Unit, onFindReference: (Long, Boole
                         if (times.size < 8) {
                             Box(
                                 Modifier
-                                    .height(60.dp)
+                                    .heightIn(min = 60.dp)
                                     .clip(RoundedCornerShape(14.dp))
                                     .border(1.5.dp, Day.colors.line, RoundedCornerShape(14.dp))
                                     .clickable { editingTime = -1 }
@@ -588,7 +589,7 @@ internal fun Field(
 internal fun Chip(label: String, selected: Boolean, onClick: () -> Unit) {
     Box(
         Modifier
-            .height(40.dp)
+            .heightIn(min = 40.dp)
             .clip(RoundedCornerShape(20.dp))
             .background(if (selected) Day.colors.accentSoft else Day.colors.card)
             .border(if (selected) 2.dp else 1.5.dp, if (selected) Day.colors.accent else Day.colors.line, RoundedCornerShape(20.dp))

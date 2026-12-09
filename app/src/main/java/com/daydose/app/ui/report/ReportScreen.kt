@@ -144,7 +144,7 @@ fun ReportScreen(onBack: () -> Unit) {
                         Box(
                             Modifier
                                 .weight(1f)
-                                .height(48.dp)
+                                .heightIn(min = 48.dp)
                                 .clip(RoundedCornerShape(24.dp))
                                 .background(if (on) Day.colors.hero else Day.colors.card)
                                 .border(1.dp, if (on) Day.colors.hero else Day.colors.line, RoundedCornerShape(24.dp))
