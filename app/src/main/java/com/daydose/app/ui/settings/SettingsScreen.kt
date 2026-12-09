@@ -92,7 +92,7 @@ fun Context.findActivity(): Activity? {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun SettingsScreen(onBack: () -> Unit, onOpenTour: () -> Unit) {
+fun SettingsScreen(onBack: () -> Unit, onOpenTour: () -> Unit, onOpenSetup: () -> Unit = {}) {
     val context = LocalContext.current
     val c = context.container
     val settings by c.settings.state.collectAsState()
@@ -184,6 +184,7 @@ fun SettingsScreen(onBack: () -> Unit, onOpenTour: () -> Unit) {
                 ToggleRow("Easy mode", "Bigger text and buttons, and fewer things on screen.", settings.easyMode) { v ->
                     c.settings.update { it.copy(easyMode = v) }
                 }
+                SettingRow("Set up with Daydose", "Go through setup again: add a medicine, reminder style, wallpaper and sound", "Start") { onOpenSetup() }
                 SettingRow("Welcome tour", "A 1-minute walk-through of how Daydose works", "Start") { onOpenTour() }
                 SettingRow("Help tips", if (settings.tipsSeen.isEmpty()) "Showing on each screen" else "Show the tips on each screen again", "Show") {
                     c.settings.update { it.copy(tipsSeen = emptySet()) }

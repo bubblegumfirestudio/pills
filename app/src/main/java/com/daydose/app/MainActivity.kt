@@ -189,7 +189,8 @@ private fun AppRoot(onboardingDone: Boolean, easyMode: Boolean) {
                         onOpenTour = { nav.navigate("tour") },
                     )
                 }
-                composable("settings") { SettingsScreen(onBack = { nav.popBackStack() }, onOpenTour = { nav.navigate("tour") }) }
+                composable("settings") { SettingsScreen(onBack = { nav.popBackStack() }, onOpenTour = { nav.navigate("tour") }, onOpenSetup = { nav.navigate("setup") }) }
+                composable("setup") { com.daydose.app.ui.onboarding.OnboardingScreen(onFinish = { nav.popBackStack() }) }
                 composable("meds") {
                     MedsScreen(onEdit = { nav.navigate("edit/$it") }, onScan = { nav.navigate("scan") }, onOpenCare = { nav.navigate("care") })
                 }
