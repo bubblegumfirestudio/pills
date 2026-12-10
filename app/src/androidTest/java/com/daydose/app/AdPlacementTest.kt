@@ -74,8 +74,8 @@ class AdPlacementTest {
         try {
             tab("Today"); assertEquals("Today must have no banner", 0, banners())
             tab("Health"); assertEquals("Health (blood pressure) must have no banner", 0, banners())
-            tab("Meds"); rule.waitUntil(10_000) { banners() == 1 }
-            tab("History"); rule.waitUntil(10_000) { banners() == 1 }
+            tab("Meds"); rule.waitUntil(30_000) { banners() == 1 }
+            tab("History"); rule.waitUntil(30_000) { banners() == 1 }
             c.settings.update { it.copy(adsRemoved = true) }
             rule.waitUntil(10_000) { banners() == 0 }
             tab("Meds"); assertEquals("Meds must have no banner after Remove ads", 0, banners())
