@@ -415,6 +415,7 @@ fun OnboardingScreen(onFinish: () -> Unit) {
                     title = "How should reminders look?",
                     body = "You can change this for each medicine later.",
                 ) {
+                    ReminderBlockers()
                     StyleCard(
                         title = "Full screen",
                         body = "Fills the screen and rings, even when your phone is locked. Hard to miss.",
@@ -476,6 +477,7 @@ fun OnboardingScreen(onFinish: () -> Unit) {
                     primary = "Complete setup" to true,
                     onPrimary = ::goToMyDay,
                 ) {
+                    ReminderBlockers()
                     Column(
                         Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Day.colors.card).padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -564,6 +566,61 @@ private fun Page(
         if (primary != null) {
             Box(Modifier.padding(horizontal = 22.dp, vertical = 14.dp)) {
                 BigButton(primary.first, onClick = onPrimary, enabled = primary.second)
+            }
+        }
+    }
+}
+
+/**
+ * Shown while setting up reminders when the phone is blocking them (notifications, alarms,
+ * full-screen alerts), with a button to fix each one. Rechecks when the person comes back.
+ */
+@Composable
+private fun ReminderBlockers() {
+    val context = LocalContext.current
+    fun problems() = com.daydose.app.reminders.ReminderHealth.check(context).filter { !it.ok && it.critical }
+    var items by remember { mutableStateOf(problems()) }
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) { items = problems() }
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        items = problems()
+        if (!granted) runCatching {
+            context.startActivity(
+                android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName),
+            )
+        }
+    }
+    if (items.isEmpty()) return
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Day.colors.warnBg)
+            .border(2.dp, Day.colors.warnInk.copy(alpha = 0.35f), RoundedCornerShape(22.dp)).padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Mascot(MascotMood.SASSY, size = 64.dp)
+            Text(
+                "Wait! Your phone is blocking me. Turn ${if (items.size == 1) "this" else "these"} on so I can ring for your pills.",
+                style = MaterialTheme.typography.titleSmall, color = Day.colors.warnInk, modifier = Modifier.padding(start = 8.dp).weight(1f),
+            )
+        }
+        items.forEach { item ->
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Day.colors.card).padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(item.title, style = MaterialTheme.typography.titleSmall, color = Day.colors.ink)
+                    Text(item.problemText, style = MaterialTheme.typography.bodySmall, color = Day.colors.muted)
+                }
+                androidx.compose.material3.Button(
+                    onClick = {
+                        val fix = item.fix
+                        if (fix == null && Build.VERSION.SDK_INT >= 33) permission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        else if (fix != null) runCatching { context.startActivity(fix) }
+                    },
+                    shape = RoundedCornerShape(20.dp),
+                    colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Day.colors.accent),
+                ) { Text("Turn on") }
             }
         }
     }
@@ -725,6 +782,7 @@ private fun TimesStep(med: Medication?, onSave: (List<Int>, Boolean) -> Unit) {
         primary = "Continue" to times.isNotEmpty(),
         onPrimary = { onSave(times.toList(), false) },
     ) {
+        ReminderBlockers()
         times.sorted().forEach { t ->
             val i = times.indexOf(t)
             Row(

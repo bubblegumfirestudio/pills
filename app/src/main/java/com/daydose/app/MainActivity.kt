@@ -44,6 +44,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.MedicalServices
 import androidx.compose.material.icons.rounded.Medication
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -126,6 +127,7 @@ private val Tabs = listOf(
     Tab("meds", "Meds", Icons.Rounded.Medication),
     Tab("health", "Health", Icons.Rounded.Favorite),
     Tab("history", "History", Icons.Rounded.CalendarMonth),
+    Tab("care", "Doctors", Icons.Rounded.MedicalServices),
 )
 
 // Health holds blood pressure entry, so it stays ad-free like Today, the alarm and the report.
@@ -186,7 +188,7 @@ private fun AppRoot(onboardingDone: Boolean, easyMode: Boolean) {
                         onAddAppointment = { day -> nav.navigate("appointment/0/$day") },
                         onOpenAppointment = { id -> nav.navigate("appointment/$id/0") },
                         onOpenCare = { nav.navigate("care") },
-                        onOpenTour = { nav.navigate("help") },
+                        onOpenTour = { nav.navigate("tour") },
                     )
                 }
                 composable("settings") { SettingsScreen(onBack = { nav.popBackStack() }, onOpenTour = { nav.navigate("tour") }, onOpenHelp = { nav.navigate("help") }, onOpenAbout = { nav.navigate("about") }) }
@@ -203,7 +205,7 @@ private fun AppRoot(onboardingDone: Boolean, easyMode: Boolean) {
                 }
                 composable("care") {
                     CareScreen(
-                        onBack = { nav.popBackStack() },
+                        onBack = null,
                         onEditAppointment = { id -> nav.navigate("appointment/$id/${LocalDate.now().toEpochDay()}") },
                         onEditContact = { id, kind -> nav.navigate("contact/$id/${kind.name}") },
                     )

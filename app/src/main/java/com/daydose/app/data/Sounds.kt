@@ -12,9 +12,9 @@ data class BuiltInSound(val id: String, val name: String, val description: Strin
 object Sounds {
     /** The four very different sounds offered during setup. */
     val featured = listOf(
-        BuiltInSound("rooster", "Rooster wake-up", "Funny and impossible to ignore", R.raw.sound_rooster),
+        BuiltInSound("rooster", "Rooster wake-up", "A cartoon horn crows cock-a-doodle-doo", R.raw.sound_rooster),
         BuiltInSound("voice", "Daydose says it", "My voice: \"It's pill time\"", R.raw.sound_voice),
-        BuiltInSound("ocean", "Ocean waves", "Calm waves, then a soft bell", R.raw.sound_ocean),
+        BuiltInSound("ocean", "Ocean waves", "Calm marimba over gentle waves", R.raw.sound_ocean),
         BuiltInSound("alarm_clock", "Classic alarm clock", "Old-school ringing bell", R.raw.sound_alarm_clock),
     )
 

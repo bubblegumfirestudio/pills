@@ -185,11 +185,10 @@ fun SettingsScreen(onBack: () -> Unit, onOpenTour: () -> Unit, onOpenAbout: () -
                 ToggleRow("Easy mode", "Bigger text and buttons, and fewer things on screen.", settings.easyMode) { v ->
                     c.settings.update { it.copy(easyMode = v) }
                 }
-                SettingRow("How Daydose works", "A 1-minute tour with Daydose of the main things the app does", "Start") { onOpenHelp() }
-                SettingRow("Set up again with Daydose", "Add a medicine, pick reminder style, wallpaper and sound", "Start") { onOpenTour() }
-                SettingRow("Help tips", if (settings.tipsSeen.isEmpty()) "Showing on each screen" else "Show the tips on each screen again", "Show") {
+                SettingRow("Welcome tour", "A 1-minute tour with Daydose of the main things the app does", "Start") { onOpenHelp() }
+                SettingRow("Help tips", "Set up again with Daydose, and show the tips on each screen again", "Start") {
                     c.settings.update { it.copy(tipsSeen = emptySet()) }
-                    message = "Help tips will show again on each screen."
+                    onOpenTour()
                 }
             }
 

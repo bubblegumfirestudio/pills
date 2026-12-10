@@ -14,8 +14,6 @@ API = "https://commons.wikimedia.org/w/api.php"
 
 # name -> (search phrases, clip seconds, words a good title should contain)
 WANTED = {
-    "rooster": (["rooster crowing", "rooster crow", "cock crowing", "gallus crowing"], 6, ["rooster", "cock", "crow", "gallus", "chicken"]),
-    "ocean": (["ocean waves crashing", "sea waves beach", "waves on shore"], 7, ["waves", "breakers", "shore"]),
     "birds": (["birdsong morning", "dawn chorus birds", "songbird"], 6, ["bird", "chirp", "warbler", "robin", "blackbird", "dawn chorus"]),
     "rain": (["rain sound", "rainfall", "light rain"], 7, ["rain"]),
     "alarm_clock": (["alarm clock ringing", "mechanical alarm clock", "bell alarm clock"], 5, ["alarm", "clock", "bell"]),

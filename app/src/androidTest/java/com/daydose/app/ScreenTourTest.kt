@@ -131,7 +131,7 @@ class ScreenTourTest {
                                 "welcome" -> WelcomeScreen(onFinish = {})
                                 "setup" -> com.daydose.app.ui.onboarding.OnboardingScreen(onFinish = {})
                                 "about" -> com.daydose.app.ui.about.AboutScreen(onBack = {})
-                                "care" -> com.daydose.app.ui.care.CareScreen(onBack = {}, onEditAppointment = {}, onEditContact = { _, _ -> })
+                                "care" -> com.daydose.app.ui.care.CareScreen(onBack = null, onEditAppointment = {}, onEditContact = { _, _ -> })
                                 "report" -> com.daydose.app.ui.report.ReportScreen(onBack = {})
                                 "contact" -> com.daydose.app.ui.care.EditContactScreen(contactId = 0L, kind = com.daydose.app.data.ContactKind.DOCTOR, onDone = {})
                                 "appointment" -> com.daydose.app.ui.care.EditAppointmentScreen(appointmentId = 0L, initialDay = java.time.LocalDate.now().toEpochDay(), onDone = {})

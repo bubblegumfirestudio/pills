@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -50,7 +52,7 @@ import java.util.Locale
 /** Doctors, pharmacies and upcoming appointments in one place. */
 @Composable
 fun CareScreen(
-    onBack: () -> Unit,
+    onBack: (() -> Unit)?,
     onEditAppointment: (Long) -> Unit,
     onEditContact: (Long, ContactKind) -> Unit,
 ) {
@@ -63,9 +65,11 @@ fun CareScreen(
 
     Column(Modifier.fillMaxSize().background(Day.colors.background)) {
         Row(Modifier.padding(start = 6.dp, top = 12.dp, end = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = Day.colors.ink)
-            }
+            if (onBack != null) {
+                IconButton(onClick = onBack) {
+                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = Day.colors.ink)
+                }
+            } else Spacer(Modifier.width(16.dp))
             Text("Doctors & appointments", style = MaterialTheme.typography.headlineSmall, color = Day.colors.ink)
         }
         LazyColumn(
