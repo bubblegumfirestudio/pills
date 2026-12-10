@@ -85,7 +85,6 @@ import java.time.LocalDate
 import java.time.format.TextStyle
 import java.util.Locale
 
-private val Instructions = listOf("With food", "Empty stomach", "Before bed", "With water")
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -211,7 +210,7 @@ fun EditMedScreen(medId: Long, onDone: () -> Unit, onFindReference: (Long, Boole
                 Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = Day.colors.ink)
             }
             Text(
-                if (medId == 0L) "Add a medication" else "Edit medication",
+                if (medId == 0L) "Add a medicine" else "Edit medicine",
                 style = MaterialTheme.typography.headlineSmall, color = Day.colors.ink, modifier = Modifier.weight(1f),
             )
             if (original != null) {
@@ -222,9 +221,13 @@ fun EditMedScreen(medId: Long, onDone: () -> Unit, onFindReference: (Long, Boole
         if (!loaded) return@Column
 
         Column(
-            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 22.dp, vertical = 12.dp),
+            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 22.dp, end = 22.dp, top = 12.dp, bottom = 56.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
+            com.daydose.app.ui.components.DaydoseSays(
+                if (medId == 0L) "Type the name and dose like it says on the label. I'll do the rest." else "Change anything you need, then tap Save.",
+                mood = com.daydose.app.ui.mascot.MascotMood.THINK,
+            )
             // Name with offline suggestions
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Field("Name", name, { name = it }, capitalization = KeyboardCapitalization.Words, onFocus = { nameFocused = it })
@@ -430,10 +433,7 @@ fun EditMedScreen(medId: Long, onDone: () -> Unit, onFindReference: (Long, Boole
             // Instructions
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 SectionLabel("Instructions")
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Instructions.forEach { ins -> Chip(ins, instructions.equals(ins, true)) { instructions = if (instructions.equals(ins, true)) "" else ins } }
-                }
-                Field("Note (optional)", instructions, { instructions = it }, placeholder = "e.g. take with a full glass of water")
+                InstructionPicker(instructions, { instructions = it })
             }
 
             // Doctor and pharmacy

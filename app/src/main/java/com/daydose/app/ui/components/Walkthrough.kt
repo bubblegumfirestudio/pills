@@ -91,7 +91,8 @@ object Walkthroughs {
     const val TODAY = "walk_today"
     const val MEDS = "walk_meds"
     const val HEALTH = "walk_health"
-    val ALL = setOf(TODAY, MEDS, HEALTH)
+    const val BP_INTRO = "bp_intro"
+    val ALL = setOf(TODAY, MEDS, HEALTH, BP_INTRO)
 }
 
 /** Marks this element as something a walkthrough can point at. Does nothing outside the app's main screen. */
@@ -193,14 +194,22 @@ fun WalkthroughHost(controller: WalkthroughController) {
                     .semantics { liveRegion = LiveRegionMode.Polite },
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                if (a.steps.size > 1) {
-                    Text("${index + 1} of ${a.steps.size}", style = MaterialTheme.typography.labelLarge, color = Day.colors.muted)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    com.daydose.app.ui.mascot.Mascot(
+                        if (last) com.daydose.app.ui.mascot.MascotMood.PARTY else com.daydose.app.ui.mascot.MascotMood.HAPPY,
+                        size = 56.dp,
+                    )
+                    Column(Modifier.padding(start = 10.dp).weight(1f)) {
+                        if (a.steps.size > 1) {
+                            Text("${index + 1} of ${a.steps.size}", style = MaterialTheme.typography.labelLarge, color = Day.colors.muted)
+                        }
+                        Text(
+                            step.title,
+                            style = MaterialTheme.typography.titleLarge, color = Day.colors.ink,
+                            modifier = Modifier.padding(end = 8.dp).semantics { heading() },
+                        )
+                    }
                 }
-                Text(
-                    step.title,
-                    style = MaterialTheme.typography.titleLarge, color = Day.colors.ink,
-                    modifier = Modifier.padding(end = 8.dp).semantics { heading() },
-                )
                 Text(
                     step.body,
                     style = MaterialTheme.typography.bodyLarge.copy(fontSize = if (Day.easy) 20.sp else 17.sp, lineHeight = if (Day.easy) 28.sp else 24.sp),

@@ -102,7 +102,7 @@ fun WelcomeScreen(onFinish: () -> Unit) {
         Row(Modifier.fillMaxWidth().padding(start = 22.dp, end = 8.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Step ${page + 1} of $PAGES", style = MaterialTheme.typography.labelLarge, color = Day.colors.muted, modifier = Modifier.weight(1f))
             if (page < PAGES - 1) {
-                TextButton(onClick = ::skip) { Text("Skip tour", color = Day.colors.accent, style = MaterialTheme.typography.labelLarge) }
+                TextButton(onClick = ::skip) { Text("Skip", color = Day.colors.accent, style = MaterialTheme.typography.labelLarge) }
             }
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -123,26 +123,31 @@ fun WelcomeScreen(onFinish: () -> Unit) {
             ) {
                 when (p) {
                     0 -> Page(
-                        art = { PillIcon(PillShape.CAPSULE, 0xFF4C7DF0, size = 120.dp) },
-                        title = "Welcome to Daydose",
-                        body = "Daydose reminds you when it's time to take your medicine, and keeps track of what you've taken.\n\nThis short tour shows you how it works. It takes about a minute. Tap Next to go on. Afterwards, we'll point out the main buttons on your screen.",
+                        mood = com.daydose.app.ui.mascot.MascotMood.WAVE, line = "Hi, it's me, Daydose! Let me show you around. It only takes a minute.",
+                        art = null,
+                        title = "How Daydose works",
+                        body = "I remind you when it's time to take your medicine, and keep track of what you've taken.\n\nTap Next to go on. Afterwards, I'll point out the main buttons on your screen.",
                     )
                     1 -> Page(
+                        mood = com.daydose.app.ui.mascot.MascotMood.PARTY, line = "When it's time, I ring! Even when your phone is locked.",
                         art = { AlarmMock() },
                         title = "When it's time, your phone rings",
-                        body = "A reminder fills the screen, even when your phone is locked.\n\nAfter you take your medicine, tap the big green Taken button. Not ready yet? Tap Snooze and we'll remind you again in a few minutes.",
+                        body = "After you take your medicine, tap the big green Taken button. Not ready yet? Tap Snooze and I'll remind you again in a few minutes.",
                     )
                     2 -> Page(
-                        art = { IconArt(Icons.Rounded.Add) },
+                        mood = com.daydose.app.ui.mascot.MascotMood.HAPPY, line = "Snap a picture of the label and I'll read it for you.",
+                        art = { IconArt(Icons.Rounded.Add, small = true) },
                         title = "Adding a medicine",
-                        body = "Tap the round + button at the bottom of the screen.\n\nTake a photo of the pharmacy label. Daydose fills in the medicine for you. Check it, pick your times, and you're done. You can also type it in.",
+                        body = "Tap the round + button at the bottom of the screen, then snap a picture of the pharmacy label. Check what I read, pick your times, and you're done. You can also type it in.",
                     )
                     3 -> Page(
-                        art = { IconArt(Icons.Rounded.PhotoCamera) },
+                        mood = com.daydose.app.ui.mascot.MascotMood.THINK, line = "A photo helps you know you've got the right pill.",
+                        art = { IconArt(Icons.Rounded.PhotoCamera, small = true) },
                         title = "Take a photo of each pill",
                         body = "You can add a photo of the pill and of the bottle's label. The photo shows on every reminder, so you can tell your pills apart at a glance.\n\nPhotos stay on your phone. They're never uploaded.",
                     )
                     4 -> Page(
+                        mood = com.daydose.app.ui.mascot.MascotMood.HAPPY, line = "Keep your doctor and pharmacy one tap away.",
                         art = {
                             Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                                 IconArt(Icons.Rounded.Event, small = true)
@@ -154,7 +159,8 @@ fun WelcomeScreen(onFinish: () -> Unit) {
                     )
                     else -> {
                         Page(
-                            art = { IconArt(Icons.Rounded.FormatSize) },
+                            mood = com.daydose.app.ui.mascot.MascotMood.PROUD, line = "Want bigger words? Turn on Easy mode.",
+                            art = null,
                             title = "Make it easy to read",
                             body = "Easy mode makes the words and buttons bigger and hides the extras, so only what matters is on screen.",
                         )
@@ -206,7 +212,7 @@ fun WelcomeScreen(onFinish: () -> Unit) {
                 ) { Text("Back", color = Day.colors.ink, style = MaterialTheme.typography.titleMedium) }
             }
             BigButton(
-                if (page < PAGES - 1) "Next" else "Start using Daydose",
+                if (page < PAGES - 1) "Next" else "Got it",
                 { if (page < PAGES - 1) page++ else finish() },
                 modifier = Modifier.weight(if (page > 0) 1.6f else 1f),
             )
@@ -215,9 +221,10 @@ fun WelcomeScreen(onFinish: () -> Unit) {
 }
 
 @Composable
-private fun Page(art: @Composable () -> Unit, title: String, body: String) {
+private fun Page(mood: com.daydose.app.ui.mascot.MascotMood, line: String, art: (@Composable () -> Unit)?, title: String, body: String) {
     Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
-        Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) { art() }
+        com.daydose.app.ui.components.DaydoseSays(line, mood = mood, size = 104.dp)
+        if (art != null) Box(Modifier.fillMaxWidth().padding(vertical = 4.dp), contentAlignment = Alignment.Center) { art() }
         Text(title, style = MaterialTheme.typography.headlineMedium, color = Day.colors.ink, modifier = Modifier.semantics { heading() })
         Text(body, style = MaterialTheme.typography.bodyLarge.copy(fontSize = 19.sp, lineHeight = 28.sp), color = Day.colors.ink)
     }
@@ -235,13 +242,13 @@ private fun IconArt(icon: ImageVector, small: Boolean = false) {
 @Composable
 private fun AlarmMock() {
     Column(
-        Modifier.width(240.dp).clip(RoundedCornerShape(24.dp)).background(Color(0xFF0B1626)).padding(18.dp),
+        Modifier.width(240.dp).clip(RoundedCornerShape(24.dp)).background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFF5B3FD0), Color(0xFFB548C6), Color(0xFFFF6F7D)))).padding(18.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        PillIcon(PillShape.ROUND, 0xFFE8833A, size = 56.dp, onDark = true)
+        com.daydose.app.ui.mascot.Mascot(com.daydose.app.ui.mascot.MascotMood.PARTY, size = 72.dp)
         Text("8:00 AM", color = Color.White, fontFamily = Manrope, fontWeight = FontWeight.ExtraBold, fontSize = 30.sp)
-        Text("Time for your morning meds", color = Color(0xFFB9C4D3), fontSize = 13.sp)
+        Text("Time for your morning meds", color = Color(0xFFE6E0FF), fontSize = 13.sp)
         Spacer(Modifier.height(2.dp))
         Row(
             Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(RoundedCornerShape(22.dp)).background(Color(0xFF0E6F68)),

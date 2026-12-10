@@ -51,9 +51,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.daydose.app.appScope
 import com.daydose.app.container
+import com.daydose.app.data.AlarmWallpaper
 import com.daydose.app.data.Medication
 import com.daydose.app.data.Schedule
 import com.daydose.app.ui.components.MedImage
+import com.daydose.app.ui.mascot.AlarmBackdrop
+import com.daydose.app.ui.mascot.Mascot
+import com.daydose.app.ui.mascot.alarmMood
 import com.daydose.app.ui.components.PhotoThumb
 import com.daydose.app.ui.theme.DaydoseTheme
 import com.daydose.app.ui.theme.Inter
@@ -123,7 +127,7 @@ class AlarmActivity : ComponentActivity() {
 }
 
 @Composable
-private fun AlarmContent(at: Long, test: Boolean, onTake: () -> Unit, onSnooze: () -> Unit, onSkip: () -> Unit, onNothingPending: () -> Unit) {
+internal fun AlarmContent(at: Long, test: Boolean, onTake: () -> Unit, onSnooze: () -> Unit, onSkip: () -> Unit, onNothingPending: () -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     var meds by remember { mutableStateOf<List<Medication>?>(null) }
     LaunchedEffect(at) {
@@ -140,19 +144,29 @@ private fun AlarmContent(at: Long, test: Boolean, onTake: () -> Unit, onSnooze: 
     val outline = Color(0xFF34506F)
     val accent = Color(0xFF0E6F68)
 
+    val settings = context.container.settings.current
+    val wallpaper = settings.wallpaper
+    val photoLook = wallpaper == AlarmWallpaper.PHOTO
+    val cardBg = if (photoLook) Color(0xFF132338) else Color(0x8C0B1626)
+    Box(Modifier.fillMaxSize().background(bg)) {
+    AlarmBackdrop(wallpaper)
     Column(
-        Modifier.fillMaxSize().background(bg).safeDrawingPadding().padding(horizontal = 24.dp, vertical = 24.dp),
+        Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 24.dp, vertical = 24.dp),
         verticalArrangement = Arrangement.spacedBy(24.dp),
     ) {
-        Column(Modifier.fillMaxWidth().padding(top = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(
-                Modifier.size(148.dp).clip(CircleShape).background(Color(0xFF0D1D30)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Box(Modifier.size(120.dp).clip(CircleShape).background(Color(0xFF0F2539)), contentAlignment = Alignment.Center) {
-                    val first = meds?.firstOrNull()
-                    if (first != null) MedImage(first, size = 104.dp, onDark = true)
+        Column(Modifier.fillMaxWidth().padding(top = if (photoLook) 24.dp else 0.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            if (photoLook) {
+                Box(
+                    Modifier.size(148.dp).clip(CircleShape).background(Color(0xFF0D1D30)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(Modifier.size(120.dp).clip(CircleShape).background(Color(0xFF0F2539)), contentAlignment = Alignment.Center) {
+                        val first = meds?.firstOrNull()
+                        if (first != null) MedImage(first, size = 104.dp, onDark = true)
+                    }
                 }
+            } else {
+                Mascot(alarmMood(wallpaper, settings.mascotMood), size = 168.dp)
             }
             Spacer(Modifier.height(20.dp))
             Text(formatTime(context, at), color = Color.White, fontFamily = Manrope, fontWeight = FontWeight.ExtraBold, fontSize = 56.sp)
@@ -168,7 +182,7 @@ private fun AlarmContent(at: Long, test: Boolean, onTake: () -> Unit, onSnooze: 
         ) {
             meds.orEmpty().forEach { med ->
                 Column(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Color(0xFF132338)).padding(16.dp),
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(cardBg).padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -210,14 +224,17 @@ private fun AlarmContent(at: Long, test: Boolean, onTake: () -> Unit, onSnooze: 
                     modifier = Modifier.weight(1f).heightIn(min = 56.dp).border(1.5.dp, outline, RoundedCornerShape(28.dp)),
                     shape = RoundedCornerShape(28.dp),
                     border = null,
+                    colors = ButtonDefaults.outlinedButtonColors(containerColor = if (photoLook) Color.Transparent else cardBg),
                 ) { Text("Snooze ${context.container.settings.current.snoozeMinutes} min", color = Color.White, fontFamily = Inter, fontWeight = FontWeight.SemiBold, fontSize = 16.sp) }
                 OutlinedButton(
                     onClick = onSkip,
                     modifier = Modifier.weight(1f).heightIn(min = 56.dp).border(1.5.dp, outline, RoundedCornerShape(28.dp)),
                     shape = RoundedCornerShape(28.dp),
                     border = null,
+                    colors = ButtonDefaults.outlinedButtonColors(containerColor = if (photoLook) Color.Transparent else cardBg),
                 ) { Text("Skip dose", color = Color.White, fontFamily = Inter, fontWeight = FontWeight.SemiBold, fontSize = 16.sp) }
             }
         }
+    }
     }
 }

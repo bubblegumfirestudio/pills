@@ -13,6 +13,14 @@ enum class AlertStyle(val label: String, val description: String) {
     SILENT("Silent", "Quiet notification, no sound or pop-up"),
 }
 
+/** What the full-screen alarm looks like. */
+enum class AlarmWallpaper(val label: String, val description: String) {
+    PLAYFUL("Playful", "Bright colors with Daydose cheering you on."),
+    WAITING("Waiting on you", "Daydose leans on the wall and taps his foot until you take it."),
+    PHOTO("Your photo", "A simple, clear alarm with the photo of your medicine."),
+    SUNRISE("Immersive", "A full-screen sunrise with drifting clouds and soft motion."),
+}
+
 data class AppSettings(
     val defaultAlertStyle: AlertStyle = AlertStyle.FULL_SCREEN,
     val snoozeMinutes: Int = 10,
@@ -34,6 +42,10 @@ data class AppSettings(
     val bpRemindersOn: Boolean = false,
     /** Minutes after midnight for blood pressure reminders. */
     val bpTimes: List<Int> = listOf(480, 1200),
+    /** Alarm screen background. People who had the app before the new setup keep the photo look. */
+    val wallpaper: AlarmWallpaper = AlarmWallpaper.PHOTO,
+    /** A MascotMood name, or SURPRISE for a different mood each day. */
+    val mascotMood: String = "HAPPY",
 )
 
 /** Small synchronous settings store. SharedPreferences is enough for a handful of values. */
@@ -64,6 +76,8 @@ class SettingsStore(context: Context) {
         bpRemindersOn = prefs.getBoolean("bp_reminders", false),
         bpTimes = (prefs.getString("bp_times", null) ?: "480,1200")
             .split(',').mapNotNull { it.trim().toIntOrNull() }.filter { it in 0 until 1440 }.distinct().sorted(),
+        wallpaper = runCatching { AlarmWallpaper.valueOf(prefs.getString("wallpaper", null) ?: "") }.getOrDefault(AlarmWallpaper.PHOTO),
+        mascotMood = prefs.getString("mascot_mood", null) ?: "HAPPY",
     )
 
     fun update(transform: (AppSettings) -> AppSettings) {
@@ -85,6 +99,8 @@ class SettingsStore(context: Context) {
             .putStringSet("tips_seen", new.tipsSeen)
             .putBoolean("bp_reminders", new.bpRemindersOn)
             .putString("bp_times", new.bpTimes.joinToString(","))
+            .putString("wallpaper", new.wallpaper.name)
+            .putString("mascot_mood", new.mascotMood)
             .apply {
                 if (old.soundUri != new.soundUri) putInt("channel_version", channelVersion + 1)
             }

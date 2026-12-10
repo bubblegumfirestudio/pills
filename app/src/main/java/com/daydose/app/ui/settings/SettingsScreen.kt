@@ -92,7 +92,7 @@ fun Context.findActivity(): Activity? {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun SettingsScreen(onBack: () -> Unit, onOpenTour: () -> Unit) {
+fun SettingsScreen(onBack: () -> Unit, onOpenTour: () -> Unit, onOpenAbout: () -> Unit = {}, onOpenHelp: () -> Unit = {}) {
     val context = LocalContext.current
     val c = context.container
     val settings by c.settings.state.collectAsState()
@@ -108,6 +108,7 @@ fun SettingsScreen(onBack: () -> Unit, onOpenTour: () -> Unit) {
         billingNotice?.let { message = it; c.billing.clearNotice() }
     }
     var pendingRestore by remember { mutableStateOf<Backup.Parsed?>(null) }
+    var showSounds by remember { mutableStateOf(false) }
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         health = ReminderHealth.check(context)
@@ -176,17 +177,18 @@ fun SettingsScreen(onBack: () -> Unit, onOpenTour: () -> Unit) {
         }
 
         Column(
-            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 22.dp, vertical = 12.dp),
+            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 22.dp, end = 22.dp, top = 12.dp, bottom = 56.dp),
             verticalArrangement = Arrangement.spacedBy(22.dp),
         ) {
+            com.daydose.app.ui.components.DaydoseSays("Make me yours! Pick my mood, how your alarm looks and sounds, and more.")
             Section("Easy to use") {
                 ToggleRow("Easy mode", "Bigger text and buttons, and fewer things on screen.", settings.easyMode) { v ->
                     c.settings.update { it.copy(easyMode = v) }
                 }
-                SettingRow("Welcome tour", "A 1-minute walk-through of how Daydose works", "Start") { onOpenTour() }
-                SettingRow("Help tips", if (settings.tipsSeen.isEmpty()) "Showing on each screen" else "Show the tips on each screen again", "Show") {
+                SettingRow("Welcome tour", "A 1-minute tour with Daydose of the main things the app does", "Start") { onOpenHelp() }
+                SettingRow("Help tips", "Set up again with Daydose, and show the tips on each screen again", "Start") {
                     c.settings.update { it.copy(tipsSeen = emptySet()) }
-                    message = "Help tips will show again on each screen."
+                    onOpenTour()
                 }
             }
 
@@ -244,7 +246,9 @@ fun SettingsScreen(onBack: () -> Unit, onOpenTour: () -> Unit) {
                 AlertStylePicker(settings.defaultAlertStyle) { style -> c.settings.update { it.copy(defaultAlertStyle = style) } }
                 Text("You can choose a different alert for each medication.", style = MaterialTheme.typography.bodySmall, color = Day.colors.muted)
 
-                SettingRow("Sound", settings.soundName) {
+                SettingRow("Sound", settings.soundName) { showSounds = true }
+                if (showSounds) SoundSheet(onDismiss = { showSounds = false }) {
+                    showSounds = false
                     val intent = Intent(RingtoneManager.ACTION_RINGTONE_PICKER)
                         .putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_ALARM or RingtoneManager.TYPE_NOTIFICATION)
                         .putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, "Reminder sound")
@@ -273,6 +277,10 @@ fun SettingsScreen(onBack: () -> Unit, onOpenTour: () -> Unit) {
                     "Volume follows your phone's alarm volume for alarms and notification volume for notifications.",
                     style = MaterialTheme.typography.bodySmall, color = Day.colors.muted,
                 )
+            }
+
+            Section("Daydose") {
+                DaydoseLookSettings()
             }
 
             // Backup
@@ -326,9 +334,7 @@ fun SettingsScreen(onBack: () -> Unit, onOpenTour: () -> Unit) {
             }
 
             Section("About") {
-                SettingRow("Privacy policy", "No account, no tracking of your health data", "Open") {
-                    runCatching { uri.openUri(PRIVACY_URL) }
-                }
+                SettingRow("About Daydose & privacy policy", "Version, credits, and how your data stays on your phone", "Open") { onOpenAbout() }
                 Text(
                     "Daydose ${BuildConfig.VERSION_NAME}. Daydose is a reminder tool, not medical advice. Always follow your doctor's and pharmacist's instructions.",
                     style = MaterialTheme.typography.bodySmall, color = Day.colors.muted,

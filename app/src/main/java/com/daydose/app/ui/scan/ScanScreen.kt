@@ -73,6 +73,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -250,24 +251,30 @@ private fun TopBar(title: String, onBack: () -> Unit, subtitle: String? = null) 
 
 @Composable
 private fun Intro(added: Int, onBack: () -> Unit, onCamera: () -> Unit, onGallery: () -> Unit, onTypeIn: () -> Unit) {
-    TopBar("Add a medication", onBack)
+    TopBar("Add a medicine", onBack)
     Column(
         Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Column(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Day.colors.accentSoft).padding(22.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+        com.daydose.app.ui.components.DaydoseSays(
+            if (added > 0) "Nice! That's $added so far. Ready for the next bottle?" else "Let's add your medicine. I'll read the label for you.",
+            mood = if (added > 0) com.daydose.app.ui.mascot.MascotMood.PROUD else com.daydose.app.ui.mascot.MascotMood.HAPPY,
+        )
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Day.colors.accent).clickable(onClick = onCamera).padding(18.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(Modifier.size(72.dp).clip(RoundedCornerShape(22.dp)).background(Day.colors.card), contentAlignment = Alignment.Center) {
-                Icon(Icons.Rounded.DocumentScanner, contentDescription = null, tint = Day.colors.accent, modifier = Modifier.size(40.dp))
+            Box(Modifier.size(56.dp).clip(RoundedCornerShape(28.dp)).background(Color.White.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
+                Icon(Icons.Rounded.CameraAlt, contentDescription = null, tint = Color.White, modifier = Modifier.size(30.dp))
             }
-            Text("Scan the pharmacy label", style = MaterialTheme.typography.titleLarge, color = Day.colors.ink, textAlign = TextAlign.Center)
-            Text(
-                "Take a photo of one bottle. Daydose fills in the name, strength and directions for you to check.",
-                style = MaterialTheme.typography.bodyMedium, color = Day.colors.muted, textAlign = TextAlign.Center,
-            )
+            Column(Modifier.padding(start = 16.dp).weight(1f)) {
+                Text("Snap a picture of the label", color = Color.White, fontFamily = Manrope, fontWeight = FontWeight.ExtraBold, style = MaterialTheme.typography.titleLarge)
+                Text("I'll read the name, dose and directions. You check everything before it's saved.", color = Color.White.copy(alpha = 0.88f), style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+        TextButton(onClick = onGallery) {
+            Icon(Icons.Rounded.PhotoLibrary, contentDescription = null, tint = Day.colors.accent, modifier = Modifier.size(18.dp))
+            Text("  Use a photo you already took", color = Day.colors.accent, style = MaterialTheme.typography.titleSmall)
         }
 
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -276,21 +283,13 @@ private fun Intro(added: Int, onBack: () -> Unit, onCamera: () -> Unit, onGaller
             Tip(Icons.Rounded.Lock, "The photo is read on your phone. Nothing is uploaded.")
         }
 
-        if (added > 0) {
-            Text(
-                "You've added $added ${if (added == 1) "medicine" else "medicines"} so far.",
-                style = MaterialTheme.typography.bodyMedium, color = Day.colors.muted,
-            )
-        }
-
-        BigButton("Scan prescription label", onCamera, leading = { Icon(Icons.Rounded.CameraAlt, contentDescription = null) })
-        OutlinedButton(onClick = onGallery, shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
-            Icon(Icons.Rounded.PhotoLibrary, contentDescription = null, tint = Day.colors.accent)
-            Text("  Use a photo I already took", color = Day.colors.ink, style = MaterialTheme.typography.titleSmall)
-        }
-        TextButton(onClick = onTypeIn, modifier = Modifier.fillMaxWidth()) {
-            Icon(Icons.Rounded.Edit, contentDescription = null, tint = Day.colors.accent, modifier = Modifier.size(18.dp))
-            Text("  Type it in instead", color = Day.colors.accent, style = MaterialTheme.typography.titleSmall)
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 60.dp).clip(RoundedCornerShape(30.dp)).background(Day.colors.card)
+                .border(2.dp, Day.colors.line, RoundedCornerShape(30.dp)).clickable(onClick = onTypeIn).padding(horizontal = 22.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Rounded.Edit, contentDescription = null, tint = Day.colors.accent)
+            Text("  or type it", style = MaterialTheme.typography.titleMedium, color = Day.colors.ink)
         }
         Spacer(Modifier.height(12.dp).navigationBarsPadding())
     }
@@ -313,8 +312,10 @@ private fun Reading() {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        CircularProgressIndicator(color = Day.colors.accent, modifier = Modifier.size(56.dp))
-        Spacer(Modifier.height(20.dp))
+        com.daydose.app.ui.mascot.Mascot(com.daydose.app.ui.mascot.MascotMood.THINK, size = 150.dp)
+        Spacer(Modifier.height(12.dp))
+        CircularProgressIndicator(color = Day.colors.accent, modifier = Modifier.size(40.dp))
+        Spacer(Modifier.height(16.dp))
         Text("Reading the label…", style = MaterialTheme.typography.titleLarge, color = Day.colors.ink)
         Text("This takes a few seconds.", style = MaterialTheme.typography.bodyMedium, color = Day.colors.muted)
     }
@@ -328,6 +329,7 @@ private fun Unreadable(photo: String, onBack: () -> Unit, onRetake: () -> Unit, 
         Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
+        com.daydose.app.ui.components.DaydoseSays("Hmm, I couldn't read that one. Try again in good light, or type it in.", mood = com.daydose.app.ui.mascot.MascotMood.THINK)
         if (photo.isNotBlank()) {
             PhotoThumb(photo, size = 400.dp, modifier = Modifier.fillMaxWidth().height(220.dp).clip(RoundedCornerShape(18.dp))) {
                 viewer.show(photo, "Your photo")
@@ -460,6 +462,10 @@ internal fun Review(
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 22.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
+            com.daydose.app.ui.components.DaydoseSays(
+                "Here's what I read. Fix any spelling, check the boxes that are on the label, then save.",
+                mood = com.daydose.app.ui.mascot.MascotMood.THINK,
+            )
             // What the label says, to compare against.
             Column(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Day.colors.card).padding(14.dp),
@@ -595,11 +601,7 @@ internal fun Review(
                         )
                     }
                 }
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("With food", "Empty stomach", "Before bed", "With water").forEach { ins ->
-                        Chip(ins, instructions.equals(ins, true)) { instructions = if (instructions.equals(ins, true)) "" else ins }
-                    }
-                }
+                com.daydose.app.ui.meds.InstructionPicker(instructions, { instructions = it })
             }
 
             // Reminders
@@ -852,7 +854,7 @@ private fun Saved(
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Spacer(Modifier.height(24.dp))
-        Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = Day.colors.accent, modifier = Modifier.size(80.dp))
+        com.daydose.app.ui.mascot.Mascot(com.daydose.app.ui.mascot.MascotMood.PARTY, size = 150.dp)
         Text(
             if (updated) "${med.displayName} updated" else "${med.displayName} added",
             style = MaterialTheme.typography.headlineSmall, color = Day.colors.ink, textAlign = TextAlign.Center,

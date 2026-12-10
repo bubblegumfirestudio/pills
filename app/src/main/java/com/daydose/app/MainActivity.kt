@@ -18,7 +18,6 @@ import com.daydose.app.ui.care.CareScreen
 import com.daydose.app.ui.care.EditAppointmentScreen
 import com.daydose.app.ui.care.EditContactScreen
 import com.daydose.app.ui.splash.StudioSplash
-import com.daydose.app.ui.welcome.WelcomeScreen
 import com.daydose.app.util.DeepLink
 import java.time.LocalDate
 import androidx.activity.ComponentActivity
@@ -45,6 +44,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.MedicalServices
 import androidx.compose.material.icons.rounded.Medication
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -127,6 +127,7 @@ private val Tabs = listOf(
     Tab("meds", "Meds", Icons.Rounded.Medication),
     Tab("health", "Health", Icons.Rounded.Favorite),
     Tab("history", "History", Icons.Rounded.CalendarMonth),
+    Tab("care", "Doctors", Icons.Rounded.MedicalServices),
 )
 
 // Health holds blood pressure entry, so it stays ad-free like Today, the alarm and the report.
@@ -177,8 +178,9 @@ private fun AppRoot(onboardingDone: Boolean, easyMode: Boolean) {
     Column(Modifier.fillMaxSize().background(Day.colors.background)) {
         Box(Modifier.weight(1f).statusBarsPadding()) {
             NavHost(nav, startDestination = "today") {
-                composable("welcome") { WelcomeScreen(onFinish = { nav.popBackStack() }) }
-                composable("tour") { WelcomeScreen(onFinish = { nav.popBackStack() }) }
+                composable("welcome") { com.daydose.app.ui.onboarding.OnboardingScreen(onFinish = { nav.popBackStack() }) }
+                composable("tour") { com.daydose.app.ui.onboarding.OnboardingScreen(onFinish = { nav.popBackStack() }) }
+                composable("help") { com.daydose.app.ui.welcome.WelcomeScreen(onFinish = { nav.popBackStack() }) }
                 composable("today") {
                     TodayScreen(
                         onAddMed = { nav.navigate("scan") },
@@ -189,7 +191,8 @@ private fun AppRoot(onboardingDone: Boolean, easyMode: Boolean) {
                         onOpenTour = { nav.navigate("tour") },
                     )
                 }
-                composable("settings") { SettingsScreen(onBack = { nav.popBackStack() }, onOpenTour = { nav.navigate("tour") }) }
+                composable("settings") { SettingsScreen(onBack = { nav.popBackStack() }, onOpenTour = { nav.navigate("tour") }, onOpenHelp = { nav.navigate("help") }, onOpenAbout = { nav.navigate("about") }) }
+                composable("about") { com.daydose.app.ui.about.AboutScreen(onBack = { nav.popBackStack() }) }
                 composable("meds") {
                     MedsScreen(onEdit = { nav.navigate("edit/$it") }, onScan = { nav.navigate("scan") }, onOpenCare = { nav.navigate("care") })
                 }
@@ -202,7 +205,7 @@ private fun AppRoot(onboardingDone: Boolean, easyMode: Boolean) {
                 }
                 composable("care") {
                     CareScreen(
-                        onBack = { nav.popBackStack() },
+                        onBack = null,
                         onEditAppointment = { id -> nav.navigate("appointment/$id/${LocalDate.now().toEpochDay()}") },
                         onEditContact = { id, kind -> nav.navigate("contact/$id/${kind.name}") },
                     )

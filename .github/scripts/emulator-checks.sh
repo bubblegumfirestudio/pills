@@ -233,7 +233,9 @@ if [ -f "$REL" ]; then
   adb logcat -c
   adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n $RPKG/com.daydose.app.MainActivity >>"$LOG" 2>&1
   sleep 8
-  tap_text "Skip tour" || note "Release build" "Tour skip button not found (tour may not have shown)"
+  adb exec-out screencap -p > "$QA/release_setup.png"
+  # The mascot setup keeps moving, which can stop uiautomator from reading the screen; Back leaves it too.
+  tap_text "Skip" || { adb shell input keyevent KEYCODE_BACK; note "Release build" "Setup Skip button not found, used Back instead"; }
   sleep 3
   adb exec-out screencap -p > "$QA/release_today.png"
   tap_text "Meds" || fail "Release build" "Couldn't find the Meds tab"
@@ -247,7 +249,7 @@ if [ -f "$REL" ]; then
   if [ -n "$crash" ] || [ -z "$(adb shell pidof $RPKG | tr -d '\r')" ]; then
     fail "Release build" "Release build crashed or closed:%0A$(echo "$crash" | enc)"
   else
-    note "Release build" "Shrunk release build opened, tour skipped, Meds tab shown, no crash"
+    note "Release build" "Shrunk release build opened, setup skipped, Meds tab shown, no crash"
   fi
   case "$ads" in
     *loaded*) note "Ads (test mode)" "Test banner loaded on the Meds tab in the release build" ;;

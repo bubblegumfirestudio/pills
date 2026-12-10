@@ -37,7 +37,7 @@ class LabelParserTest {
         assertEquals(ScheduleKind.DAILY, d.schedule.kind)
         assertEquals(listOf(480, 1200), d.schedule.times)
         assertTrue(d.schedule.schedulable)
-        assertEquals("With food", d.instructions)
+        assertEquals("Take with food", d.instructions)
         assertEquals(60, d.quantity)
         assertEquals("3", d.refills)
         assertEquals("4471289", d.rxNumber)

@@ -105,6 +105,20 @@ fun HistoryScreen(onOpenReport: () -> Unit) {
             }
         }
 
+        com.daydose.app.ui.components.DaydoseSays(
+            when {
+                pct == null -> "Your history fills in as you take your doses. Check back tomorrow!"
+                streak >= 3 -> "$streak days in a row! Keep it up, you're doing great."
+                pct >= 90 -> "$pct% taken this month. That's amazing!"
+                else -> "Every dose counts. Tap a day to see what you took."
+            },
+            mood = when {
+                pct == null -> com.daydose.app.ui.mascot.MascotMood.THINK
+                streak >= 3 || pct >= 90 -> com.daydose.app.ui.mascot.MascotMood.PROUD
+                else -> com.daydose.app.ui.mascot.MascotMood.HAPPY
+            },
+        )
+
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Stat(pct?.let { "$it%" } ?: "–", "Taken in the last 30 days", Modifier.weight(1f))
             Stat("$streak", "Day streak", Modifier.weight(1f))

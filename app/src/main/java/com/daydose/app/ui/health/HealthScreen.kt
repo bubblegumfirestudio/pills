@@ -124,10 +124,19 @@ fun HealthScreen(onOpenReport: () -> Unit = {}) {
         item {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text("Blood pressure", style = MaterialTheme.typography.headlineMedium, color = Day.colors.ink)
-                Text("Log readings and spot trends to share with your doctor.", style = MaterialTheme.typography.bodyMedium, color = Day.colors.muted)
             }
         }
         val latest = readings.firstOrNull()
+        item {
+            com.daydose.app.ui.components.DaydoseSays(
+                when {
+                    latest == null -> "Rest for 5 minutes, measure with your cuff, then tap Add reading. I'll keep track."
+                    readings.size == 1 -> "Nice, your first reading! A few more and I'll draw you a chart."
+                    else -> "You have ${readings.size} readings. Share a report before your next visit."
+                },
+                mood = if (latest == null) com.daydose.app.ui.mascot.MascotMood.THINK else com.daydose.app.ui.mascot.MascotMood.PROUD,
+            )
+        }
         item { Box(Modifier.walkTarget("health_latest")) { LatestCard(latest) } }
         if (readings.size >= 2) {
             item { TrendCard(readings, range) { range = it } }
@@ -165,8 +174,17 @@ fun HealthScreen(onOpenReport: () -> Unit = {}) {
         }
     }
 
+    // First visit: Daydose explains how tracking works, then the walkthrough points at the buttons.
+    val tipsSeen by context.container.settings.state.collectAsState()
+    val introSeen = com.daydose.app.ui.onboarding.BP_INTRO_SEEN in tipsSeen.tipsSeen
+    if (!introSeen) {
+        com.daydose.app.ui.onboarding.BpIntroDialog(onDone = {
+            context.container.settings.update { it.copy(tipsSeen = it.tipsSeen + com.daydose.app.ui.onboarding.BP_INTRO_SEEN) }
+        })
+    }
     Walkthrough(
         Walkthroughs.HEALTH,
+        enabled = introSeen,
         steps = listOf(
             WalkStep(
                 "health_add", "Add a reading",

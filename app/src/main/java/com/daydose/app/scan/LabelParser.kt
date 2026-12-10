@@ -229,9 +229,9 @@ object LabelParser {
 
         val all = lines.joinToString("\n")
         val instructions = when {
-            Regex("""WITH (?:FOOD|MEALS?|A MEAL|BREAKFAST|SUPPER|DINNER)""", IC).containsMatchIn(directions) -> "With food"
-            Regex("""EMPTY STOMACH""", IC).containsMatchIn(all) -> "Empty stomach"
-            Regex("""PLENTY OF WATER|FULL GLASS OF WATER""", IC).containsMatchIn(all) -> "With water"
+            Regex("""WITH (?:FOOD|MEALS?|A MEAL|BREAKFAST|SUPPER|DINNER)""", IC).containsMatchIn(directions) -> "Take with food"
+            Regex("""EMPTY STOMACH""", IC).containsMatchIn(all) -> "Take on an empty stomach"
+            Regex("""PLENTY OF WATER|FULL GLASS OF WATER""", IC).containsMatchIn(all) -> "Take with plenty of water"
             else -> ""
         }
 

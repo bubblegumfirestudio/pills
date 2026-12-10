@@ -68,7 +68,19 @@ fun MedsScreen(onEdit: (Long) -> Unit, onScan: () -> Unit, onOpenCare: () -> Uni
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             item {
-                Text("Medications", style = MaterialTheme.typography.headlineMedium, color = Day.colors.ink, modifier = Modifier.padding(bottom = 6.dp))
+                Text("Medicines", style = MaterialTheme.typography.headlineMedium, color = Day.colors.ink, modifier = Modifier.padding(bottom = 6.dp))
+            }
+            meds?.let { list ->
+                item {
+                    com.daydose.app.ui.components.DaydoseSays(
+                        when (list.size) {
+                            0 -> "No medicines yet. Snap a picture of a label and I'll set it up."
+                            1 -> "Here's your medicine. Tap it to change the dose, times or photo."
+                            else -> "You have ${list.size} medicines. Tap one to change the dose, times or photo."
+                        },
+                        mood = if (list.isEmpty()) com.daydose.app.ui.mascot.MascotMood.WAVE else com.daydose.app.ui.mascot.MascotMood.THINK,
+                    )
+                }
             }
             item { Box(Modifier.walkTarget("meds_care")) { CareEntry(onOpenCare) } }
             val list = meds
@@ -76,12 +88,12 @@ fun MedsScreen(onEdit: (Long) -> Unit, onScan: () -> Unit, onOpenCare: () -> Uni
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text(
-                            "No medications yet. Scan each prescription bottle, one at a time, and Daydose will start reminding you.",
+                            "Add each prescription bottle, one at a time, and I'll start reminding you.",
                             color = Day.colors.muted, style = MaterialTheme.typography.bodyLarge,
                         )
-                        BigButton("Scan prescription label", onScan, leading = { Icon(Icons.Rounded.DocumentScanner, contentDescription = null) })
+                        BigButton("Snap a picture of the label", onScan, leading = { Icon(Icons.Rounded.DocumentScanner, contentDescription = null) })
                         TextButton(onClick = { onEdit(0) }, modifier = Modifier.fillMaxWidth()) {
-                            Text("Type it in instead", color = Day.colors.accent, style = MaterialTheme.typography.titleSmall)
+                            Text("or type it", color = Day.colors.accent, style = MaterialTheme.typography.titleSmall)
                         }
                     }
                 }
