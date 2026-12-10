@@ -117,7 +117,7 @@ fun EditContactScreen(contactId: Long, kind: ContactKind, onDone: () -> Unit) {
         EditHeader(if (contactId == 0L) "Add a $noun" else "Edit $noun", onDone, if (original != null) ({ confirmDelete = true }) else null)
         if (!loaded) return@Column
         Column(
-            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 22.dp, vertical = 12.dp),
+            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 22.dp, end = 22.dp, top = 12.dp, bottom = 56.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             com.daydose.app.ui.components.DaydoseSays("Save their name and number so you can call with one tap.", mood = com.daydose.app.ui.mascot.MascotMood.HAPPY)
@@ -222,7 +222,7 @@ fun EditAppointmentScreen(appointmentId: Long, initialDay: Long, onDone: () -> U
         EditHeader(if (appointmentId == 0L) "Add an appointment" else "Edit appointment", onDone, if (original != null) ({ confirmDelete = true }) else null)
         if (!loaded) return@Column
         Column(
-            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 22.dp, vertical = 12.dp),
+            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 22.dp, end = 22.dp, top = 12.dp, bottom = 56.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             com.daydose.app.ui.components.DaydoseSays("Tell me about the visit and I'll remind you before it.", mood = com.daydose.app.ui.mascot.MascotMood.THINK)

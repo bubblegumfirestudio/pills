@@ -128,13 +128,21 @@ private fun DrawScope.drawMascot(mood: MascotMood, phase: Float, blink: Float, w
     val stroke3 = Stroke(width = 3f, cap = StrokeCap.Round, join = StrokeJoin.Round)
 
     if (sassy) {
-        drawRoundRect(Wall, Offset(174f, 0f), Size(34f, 214f), androidx.compose.ui.geometry.CornerRadius(4f))
-        drawRoundRect(Navy, Offset(174f, 0f), Size(34f, 214f), androidx.compose.ui.geometry.CornerRadius(4f), style = stroke3)
-        val bricks = Path().apply {
-            listOf(40f, 80f, 120f, 160f).forEach { y -> moveTo(174f, y); lineTo(208f, y) }
-            moveTo(191f, 0f); lineTo(191f, 40f); moveTo(191f, 80f); lineTo(191f, 120f); moveTo(191f, 160f); lineTo(191f, 214f)
+        // A door frame to lean on, with trim and a handle.
+        val cr = androidx.compose.ui.geometry.CornerRadius(5f)
+        drawRoundRect(Color(0xFFD9A066), Offset(170f, 0f), Size(40f, 216f), cr)
+        drawRoundRect(Color(0xFFB57A43), Offset(176f, 0f), Size(8f, 216f), cr)
+        drawRoundRect(Navy, Offset(170f, 0f), Size(40f, 216f), cr, style = stroke3)
+        drawCircle(Color(0xFFFFD166), 4.5f, Offset(200f, 120f))
+        drawCircle(Navy, 4.5f, Offset(200f, 120f), style = Stroke(2f))
+        // A little "..." bubble: he's waiting.
+        drawRoundRect(Color.White, Offset(4f, 6f), Size(54f, 30f), androidx.compose.ui.geometry.CornerRadius(15f))
+        drawRoundRect(Navy, Offset(4f, 6f), Size(54f, 30f), androidx.compose.ui.geometry.CornerRadius(15f), style = stroke3)
+        drawCircle(Color.White, 5f, Offset(52f, 42f)); drawCircle(Navy, 5f, Offset(52f, 42f), style = Stroke(2.5f))
+        for (i in 0 until 3) {
+            val on = ((phase * 3f).toInt() % 3) >= i
+            drawCircle(if (on) Navy else Navy.copy(alpha = 0.25f), 4f, Offset(19f + i * 12f, 21f))
         }
-        drawPath(bricks, Navy.copy(alpha = 0.45f), style = Stroke(2f))
     }
 
     // Body movement per mood: offset (dx, dy) and a rotation around the feet.

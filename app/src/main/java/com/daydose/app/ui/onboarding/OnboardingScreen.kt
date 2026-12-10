@@ -312,6 +312,8 @@ fun OnboardingScreen(onFinish: () -> Unit) {
                     body = "I'll ask you a few quick questions to set things up. It takes about two minutes.",
                 ) {
                     Bubble("Hi Daydose! Let's go", selected = false, emoji = "👋") { go(Step.COUNT) }
+                    Spacer(Modifier.height(16.dp))
+                    LargePrintToggle(settings.easyMode) { on -> store.update { it.copy(easyMode = on) } }
                 }
 
                 Step.COUNT -> Page(
@@ -442,6 +444,7 @@ fun OnboardingScreen(onFinish: () -> Unit) {
                     body = "This is what fills your screen when it's time.",
                     primary = "Continue" to true,
                     onPrimary = { go(Step.SOUND) },
+                    mascotSize = 80.dp,
                 ) {
                     val photoMed = current
                     AlarmWallpaper.entries.chunked(2).forEach { row ->
@@ -470,7 +473,7 @@ fun OnboardingScreen(onFinish: () -> Unit) {
                     line = "Woohoo! You did it!",
                     title = "You're all set",
                     body = null,
-                    primary = "Go to my day" to true,
+                    primary = "Complete setup" to true,
                     onPrimary = ::goToMyDay,
                 ) {
                     Column(
@@ -538,6 +541,7 @@ private fun Page(
     body: String?,
     primary: Pair<String, Boolean>? = null,
     onPrimary: () -> Unit = {},
+    mascotSize: androidx.compose.ui.unit.Dp = 112.dp,
     content: @Composable () -> Unit,
 ) {
     Column(Modifier.fillMaxSize()) {
@@ -545,7 +549,7 @@ private fun Page(
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 22.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            MascotTalk(mood, line)
+            MascotTalk(mood, line, size = mascotSize)
             Text(
                 title,
                 fontFamily = Manrope, fontWeight = FontWeight.ExtraBold,
@@ -561,6 +565,30 @@ private fun Page(
             Box(Modifier.padding(horizontal = 22.dp, vertical = 14.dp)) {
                 BigButton(primary.first, onClick = onPrimary, enabled = primary.second)
             }
+        }
+    }
+}
+
+/** Bigger text and buttons everywhere (Easy mode), offered right at the start. */
+@Composable
+private fun LargePrintToggle(on: Boolean, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+        Row(
+            Modifier
+                .clip(RoundedCornerShape(26.dp))
+                .background(if (on) Day.colors.accentSoft else Day.colors.card)
+                .border(2.dp, if (on) Day.colors.accent else Day.colors.line, RoundedCornerShape(26.dp))
+                .clickable { onChange(!on) }
+                .padding(start = 18.dp, end = 10.dp, top = 6.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("Aa", fontFamily = Manrope, fontWeight = FontWeight.ExtraBold, fontSize = 20.sp, color = Day.colors.accent)
+            Text("  Large print", style = MaterialTheme.typography.titleMedium, color = Day.colors.ink)
+            Spacer(Modifier.width(10.dp))
+            androidx.compose.material3.Switch(
+                checked = on, onCheckedChange = onChange,
+                colors = androidx.compose.material3.SwitchDefaults.colors(checkedTrackColor = Day.colors.accent),
+            )
         }
     }
 }
@@ -637,8 +665,8 @@ private fun PhotoStep(med: Medication?, onSnap: () -> Unit, onPick: (PillShape, 
     Page(
         mood = MascotMood.HAPPY,
         line = "A picture helps you know you've got the right one.",
-        title = "Want a photo of the pill too?",
-        body = med?.let { "For ${it.displayName}." },
+        title = if (picking) "Pick what it looks like" else "Want a photo of the pill too?",
+        body = med?.let { if (picking) "Choose the shape and color of ${it.displayName}." else "For ${it.displayName}." },
         primary = if (picking) "Save the look" to true else null,
         onPrimary = { onPick(shape, color) },
     ) {
@@ -668,7 +696,10 @@ private fun PhotoStep(med: Medication?, onSnap: () -> Unit, onPick: (PillShape, 
                     )
                 }
             }
-            TextButton(onClick = { picking = false }) { Text("Back to photo options", color = Day.colors.accent) }
+            TextButton(onClick = { picking = false; onSnap() }) {
+                Icon(Icons.Rounded.PhotoCamera, contentDescription = null, tint = Day.colors.accent, modifier = Modifier.size(18.dp))
+                Text("  Take a photo instead", color = Day.colors.accent)
+            }
         }
     }
 }
@@ -775,35 +806,40 @@ private fun StyleCard(title: String, body: String, selected: Boolean, full: Bool
 
 @Composable
 private fun WallpaperChoice(wallpaper: AlarmWallpaper, mood: MascotMood, med: Medication?, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val shadow = androidx.compose.ui.text.TextStyle(shadow = androidx.compose.ui.graphics.Shadow(Color(0x99000000), androidx.compose.ui.geometry.Offset(0f, 2f), 6f))
     Column(modifier.clickable(onClick = onClick), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(
             Modifier
                 .fillMaxWidth()
-                .aspectRatio(0.62f)
-                .clip(RoundedCornerShape(20.dp))
-                .border(if (selected) 3.dp else 1.dp, if (selected) Day.colors.accent else Day.colors.line, RoundedCornerShape(20.dp)),
+                .height(150.dp)
+                .clip(RoundedCornerShape(18.dp))
+                .border(if (selected) 3.dp else 1.dp, if (selected) Day.colors.accent else Day.colors.line, RoundedCornerShape(18.dp)),
         ) {
             AlarmBackdrop(wallpaper)
-            Column(Modifier.fillMaxSize().padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Spacer(Modifier.height(8.dp))
+            Column(Modifier.fillMaxSize().padding(6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 if (wallpaper == AlarmWallpaper.PHOTO) {
-                    if (med != null) com.daydose.app.ui.components.MedImage(med, size = 56.dp, onDark = true)
-                    else PillIcon(PillShape.CAPSULE, 0xFF4C7DF0, size = 56.dp, onDark = true)
+                    Spacer(Modifier.height(8.dp))
+                    // A clear sample of the pill photo that fills the alarm (theirs once they've taken one).
+                    Box(Modifier.size(62.dp).clip(CircleShape).background(Color(0xFFF3F5F7)), contentAlignment = Alignment.Center) {
+                        if (med != null && med.pillPhoto.isNotBlank()) com.daydose.app.ui.components.MedImage(med, size = 62.dp)
+                        else PillIcon(med?.shape ?: PillShape.CAPSULE, med?.color ?: 0xFF4C7DF0, size = 50.dp)
+                    }
+                    Text("Your pill photo", color = Color.White, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
                 } else {
-                    Mascot(mood, size = 64.dp)
+                    Mascot(mood, size = 70.dp)
                 }
-                Text("8:00", color = Color.White, fontFamily = Manrope, fontWeight = FontWeight.ExtraBold, fontSize = 22.sp)
+                Text("8:00", color = Color.White, fontFamily = Manrope, fontWeight = FontWeight.ExtraBold, fontSize = 20.sp, style = shadow)
                 Spacer(Modifier.weight(1f))
-                Box(Modifier.fillMaxWidth().height(18.dp).clip(RoundedCornerShape(9.dp)).background(Color(0xFF0E6F68)))
+                Box(Modifier.fillMaxWidth().height(14.dp).clip(RoundedCornerShape(7.dp)).background(Color(0xFF0E6F68)))
             }
             if (selected) {
                 Box(
-                    Modifier.align(Alignment.TopEnd).padding(6.dp).size(24.dp).clip(CircleShape).background(Day.colors.accent),
+                    Modifier.align(Alignment.TopEnd).padding(5.dp).size(22.dp).clip(CircleShape).background(Day.colors.accent),
                     contentAlignment = Alignment.Center,
-                ) { Icon(Icons.Rounded.Check, contentDescription = "Selected", tint = Color.White, modifier = Modifier.size(16.dp)) }
+                ) { Icon(Icons.Rounded.Check, contentDescription = "Selected", tint = Color.White, modifier = Modifier.size(15.dp)) }
             }
         }
-        Text(wallpaper.label, style = MaterialTheme.typography.titleSmall, color = Day.colors.ink, modifier = Modifier.padding(top = 6.dp))
+        Text(wallpaper.label, style = MaterialTheme.typography.titleSmall, color = Day.colors.ink, modifier = Modifier.padding(top = 4.dp))
     }
 }
 

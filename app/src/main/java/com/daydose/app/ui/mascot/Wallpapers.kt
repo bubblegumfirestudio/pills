@@ -111,8 +111,8 @@ private fun DrawScope.waiting(t: Float) {
     drawRect(Color(0xFF0E2633), topLeft = Offset(0f, floorY), size = Size(size.width, size.height - floorY))
     drawRect(Color(0xFF2C6A80), topLeft = Offset(0f, floorY - 10f * density), size = Size(size.width, 10f * density))
     // A wall clock that ticks while he waits.
-    val c = Offset(size.width * 0.8f, size.height * 0.1f)
-    val r = size.width * 0.075f
+    val c = Offset(size.width * 0.8f, size.height * 0.12f)
+    val r = size.width * 0.11f
     drawCircle(Color(0xFFF7F3EA), r, c)
     drawCircle(Color(0xFF0F1B2D), r, c, style = Stroke(3f * density))
     for (h in 0 until 12) {

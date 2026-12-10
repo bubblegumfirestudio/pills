@@ -20,6 +20,8 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -71,10 +73,23 @@ class ScreenTourTest {
         rule.waitForIdle()
         Thread.sleep(400)
         rule.waitForIdle()
-        // A dialog (like the blood pressure intro) is a second root; capture the top one.
-        val bmp = rule.onAllNodes(androidx.compose.ui.test.isRoot()).onLast().captureToImage().asAndroidBitmap()
+        // The whole screen as the person sees it, including sheets and dialogs on top.
+        val bmp = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
+            ?: rule.onAllNodes(androidx.compose.ui.test.isRoot()).onLast().captureToImage().asAndroidBitmap()
         val dir = File(context.filesDir, "qa-shots").apply { mkdirs() }
         File(dir, "${mode.name.lowercase()}_$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    /** A shot, then more shots while scrolling down, so long pages are seen to the bottom. */
+    private fun shotLong(name: String, pages: Int = 3) {
+        shot(name)
+        for (i in 2..pages) {
+            runCatching {
+                rule.onAllNodes(androidx.compose.ui.test.isRoot())[0].performTouchInput { swipeUp(startY = bottom * 0.8f, endY = top + bottom * 0.2f) }
+            }
+            rule.mainClock.advanceTimeBy(600)
+            shot("${name}_part$i")
+        }
     }
 
     private fun seed() = runBlocking {
@@ -115,6 +130,7 @@ class ScreenTourTest {
                             when (screen) {
                                 "welcome" -> WelcomeScreen(onFinish = {})
                                 "setup" -> com.daydose.app.ui.onboarding.OnboardingScreen(onFinish = {})
+                                "about" -> com.daydose.app.ui.about.AboutScreen(onBack = {})
                                 "care" -> com.daydose.app.ui.care.CareScreen(onBack = {}, onEditAppointment = {}, onEditContact = { _, _ -> })
                                 "report" -> com.daydose.app.ui.report.ReportScreen(onBack = {})
                                 "contact" -> com.daydose.app.ui.care.EditContactScreen(contactId = 0L, kind = com.daydose.app.data.ContactKind.DOCTOR, onDone = {})
@@ -144,7 +160,7 @@ class ScreenTourTest {
                 context.container.settings.update { it.copy(easyMode = m.easy) }
                 listOf("today", "meds", "edit", "add", "scan", "health", "history", "settings").forEach { s ->
                     screen = s
-                    shot(s)
+                    if (m == Mode.STANDARD) shotLong(s, if (s == "settings") 6 else 3) else shot(s)
                 }
             }
             // First-visit walkthroughs, each shown as it first appears and after tapping Next once.
@@ -184,7 +200,8 @@ class ScreenTourTest {
             tap("Try a practice reading", "setup_09d_bp_practice")
             runCatching { rule.onAllNodesWithText("Got it")[0].performClick() }
             // Other screens.
-            listOf("care", "report", "contact", "appointment").forEach { s -> screen = s; shot(s) }
+            listOf("care", "report", "contact", "appointment").forEach { s -> screen = s; shotLong(s, 2) }
+            screen = "about"; shotLong("about", 4)
             screen = "settings"
             runCatching { rule.onAllNodesWithText("Alarm wallpaper")[0].performScrollTo(); shot("settings_daydose_mood_wallpaper") }
             screen = "today"

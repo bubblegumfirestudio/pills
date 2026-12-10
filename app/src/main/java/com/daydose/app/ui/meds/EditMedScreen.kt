@@ -221,7 +221,7 @@ fun EditMedScreen(medId: Long, onDone: () -> Unit, onFindReference: (Long, Boole
         if (!loaded) return@Column
 
         Column(
-            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 22.dp, vertical = 12.dp),
+            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 22.dp, end = 22.dp, top = 12.dp, bottom = 56.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
             com.daydose.app.ui.components.DaydoseSays(
