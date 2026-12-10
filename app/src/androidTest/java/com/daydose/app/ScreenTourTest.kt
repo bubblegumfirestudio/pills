@@ -202,6 +202,15 @@ class ScreenTourTest {
             // Other screens.
             listOf("care", "report", "contact", "appointment").forEach { s -> screen = s; shotLong(s, 2) }
             screen = "about"; shotLong("about", 4)
+            screen = "welcome"
+            shot("help_1")
+            for (page in 2..6) {
+                val next = rule.onAllNodesWithText("Next").fetchSemanticsNodes()
+                if (next.isEmpty()) break
+                rule.onAllNodesWithText("Next")[0].performClick()
+                rule.mainClock.advanceTimeBy(600)
+                shot("help_$page")
+            }
             screen = "settings"
             runCatching { rule.onAllNodesWithText("Alarm wallpaper")[0].performScrollTo(); shot("settings_daydose_mood_wallpaper") }
             screen = "today"

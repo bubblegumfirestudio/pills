@@ -178,6 +178,7 @@ private fun AppRoot(onboardingDone: Boolean, easyMode: Boolean) {
             NavHost(nav, startDestination = "today") {
                 composable("welcome") { com.daydose.app.ui.onboarding.OnboardingScreen(onFinish = { nav.popBackStack() }) }
                 composable("tour") { com.daydose.app.ui.onboarding.OnboardingScreen(onFinish = { nav.popBackStack() }) }
+                composable("help") { com.daydose.app.ui.welcome.WelcomeScreen(onFinish = { nav.popBackStack() }) }
                 composable("today") {
                     TodayScreen(
                         onAddMed = { nav.navigate("scan") },
@@ -185,10 +186,10 @@ private fun AppRoot(onboardingDone: Boolean, easyMode: Boolean) {
                         onAddAppointment = { day -> nav.navigate("appointment/0/$day") },
                         onOpenAppointment = { id -> nav.navigate("appointment/$id/0") },
                         onOpenCare = { nav.navigate("care") },
-                        onOpenTour = { nav.navigate("tour") },
+                        onOpenTour = { nav.navigate("help") },
                     )
                 }
-                composable("settings") { SettingsScreen(onBack = { nav.popBackStack() }, onOpenTour = { nav.navigate("tour") }, onOpenAbout = { nav.navigate("about") }) }
+                composable("settings") { SettingsScreen(onBack = { nav.popBackStack() }, onOpenTour = { nav.navigate("tour") }, onOpenHelp = { nav.navigate("help") }, onOpenAbout = { nav.navigate("about") }) }
                 composable("about") { com.daydose.app.ui.about.AboutScreen(onBack = { nav.popBackStack() }) }
                 composable("meds") {
                     MedsScreen(onEdit = { nav.navigate("edit/$it") }, onScan = { nav.navigate("scan") }, onOpenCare = { nav.navigate("care") })

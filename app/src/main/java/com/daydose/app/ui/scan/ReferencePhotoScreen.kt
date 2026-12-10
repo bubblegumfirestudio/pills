@@ -215,6 +215,7 @@ fun ReferencePhotoScreen(medId: Long, refill: Boolean, onDone: () -> Unit) {
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 22.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
+            com.daydose.app.ui.components.DaydoseSays("I'll look up the official picture of this medicine so you can compare.", mood = com.daydose.app.ui.mascot.MascotMood.THINK)
             when (val s = state) {
                 is RefState.Confirm -> ConfirmMatch(
                     ownPhoto = ownPhoto, ownLabel = ownLabel, candidate = s.candidate, imageIndex = s.imageIndex, picture = s.picture,

@@ -41,7 +41,7 @@ fun TipCard(id: String, title: String, body: String, modifier: Modifier = Modifi
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Rounded.Lightbulb, contentDescription = null, tint = Day.colors.accent, modifier = Modifier.size(22.dp))
+            com.daydose.app.ui.mascot.Mascot(com.daydose.app.ui.mascot.MascotMood.HAPPY, size = 52.dp)
             Text(title, style = MaterialTheme.typography.titleMedium, color = Day.colors.ink, modifier = Modifier.padding(start = 8.dp))
         }
         Text(body, style = MaterialTheme.typography.bodyLarge, color = Day.colors.ink)

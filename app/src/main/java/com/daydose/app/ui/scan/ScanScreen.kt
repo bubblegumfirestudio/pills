@@ -312,8 +312,10 @@ private fun Reading() {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        CircularProgressIndicator(color = Day.colors.accent, modifier = Modifier.size(56.dp))
-        Spacer(Modifier.height(20.dp))
+        com.daydose.app.ui.mascot.Mascot(com.daydose.app.ui.mascot.MascotMood.THINK, size = 150.dp)
+        Spacer(Modifier.height(12.dp))
+        CircularProgressIndicator(color = Day.colors.accent, modifier = Modifier.size(40.dp))
+        Spacer(Modifier.height(16.dp))
         Text("Reading the label…", style = MaterialTheme.typography.titleLarge, color = Day.colors.ink)
         Text("This takes a few seconds.", style = MaterialTheme.typography.bodyMedium, color = Day.colors.muted)
     }
@@ -327,6 +329,7 @@ private fun Unreadable(photo: String, onBack: () -> Unit, onRetake: () -> Unit, 
         Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
+        com.daydose.app.ui.components.DaydoseSays("Hmm, I couldn't read that one. Try again in good light, or type it in.", mood = com.daydose.app.ui.mascot.MascotMood.THINK)
         if (photo.isNotBlank()) {
             PhotoThumb(photo, size = 400.dp, modifier = Modifier.fillMaxWidth().height(220.dp).clip(RoundedCornerShape(18.dp))) {
                 viewer.show(photo, "Your photo")
