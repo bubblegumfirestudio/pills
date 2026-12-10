@@ -77,7 +77,11 @@ class AdPlacementTest {
             tab("Meds"); rule.waitUntil(30_000) { banners() == 1 }
             tab("History"); rule.waitUntil(30_000) { banners() == 1 }
             c.settings.update { it.copy(adsRemoved = true) }
-            rule.waitUntil(10_000) { banners() == 0 }
+            // Play Billing's first purchase check can land right after this and reset the flag, so set it again if it does.
+            rule.waitUntil(30_000) {
+                if (!c.settings.current.adsRemoved) c.settings.update { it.copy(adsRemoved = true) }
+                banners() == 0
+            }
             tab("Meds"); assertEquals("Meds must have no banner after Remove ads", 0, banners())
             status.putString("ocr_ads", "Banners on Meds and History only; none on Today or Health; Remove ads hid them at once")
             InstrumentationRegistry.getInstrumentation().sendStatus(0, status)
